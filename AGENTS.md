@@ -1,5 +1,14 @@
 # Instruções para agentes de IA
 
+## Programa Gambs
+
+Use a [fila do Gambs.Plan](https://github.com/RondineleG/Gambs.Plan/issues/10) e o [procedimento de execução](https://github.com/RondineleG/Gambs.Plan/blob/main/docs/programa-integrado/prompts/CODEX-CLOUD-SESSOES.md) após a publicação consolidada indicada na fila. A frente usa o produto `monburan` no preflight e publica PRs para `dev`.
+
+1. Retome o PR e a reserva existentes. Se a frente estiver livre, selecione a próxima tarefa elegível do DAG, produza evidências D0–D2/P e publique a atribuição solo com a credencial autorizada. Valide a reserva e o worktree antes de editar.
+2. Implemente no escopo, execute os testes aplicáveis e corrija falhas. Abra ou atualize o PR com SHA, evidências dos testes, skips e rollback. Registre a revisão do diff no head atual. Uma mudança de base ou head exige revalidação.
+3. Integre quando existir autorização registrada, dependências aceitas e proteções do GitHub satisfeitas. Faça smoke no SHA integrado, registre o aceite e retome a próxima tarefa elegível. Quando o CI depender de faturamento, valide localmente e avance em tarefas independentes dos checks remotos pendentes.
+
+
 Este arquivo vale para qualquer agente ou ferramenta de IA que trabalhe neste repositório.
 
 ## Atribuição de IA: nunca adicionar
