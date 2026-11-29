@@ -26,7 +26,8 @@ public interface IJobRepository : IBaseRepository<Job>
         EContractType? contractType = null,
         ESalaryPeriod? salaryPeriod = null,
         int? publishedWithinDays = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        bool internationalOnly = false);
 
     /// <summary>Busca somente vagas públicas ativas de uma empresa, nunca itens da visão de gestão.</summary>
     Task<RequestResult<PagedResponse<Job>>> SearchPublicByAdvertiserAsync(

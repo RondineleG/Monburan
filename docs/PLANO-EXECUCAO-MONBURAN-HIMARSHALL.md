@@ -18,7 +18,7 @@ A `dev` do Monburan emite tokens e retorna vagas, mas `token-info` e `readiness-
 
 ### Estado da implementação na branch deste plano
 
-- A primeira fatia de compatibilidade adiciona `value` à emissão e traz `token-info` e `readiness-summary` para o modelo de tokens já integrado na `dev`. A consulta de vagas mantém seu formato atual. O contrato de cursor, a introspecção no HiMarshall e o vínculo de titular entre os dois serviços ainda precisam ser fechados no #129.
+- A compatibilidade adiciona `value` à emissão e traz `token-info` e `readiness-summary` para o modelo de tokens já integrado na `dev`. A flag `integracao-himarshall-feed-internacional` permite testar o feed legado, com escopo, direito no plano, filtro de vagas vigentes e envelope `data`. Desligada, preserva o formato de sucesso da `dev`. A migração de direito de plano é aditiva. O contrato de cursor, a introspecção no HiMarshall e o vínculo de titular entre os dois serviços ainda precisam ser fechados no #129.
 - A moderação existente grava na mesma unidade de trabalho a decisão, a vaga aprovada e sua revisão inicial. A guarda de transição do PostgreSQL impede publicar uma vaga da aprovação concorrente que perdeu a decisão. O contrato M03 ainda exige a aprovação do upload privado e dos campos de revisão. O OpenAPI de destino aceita apenas `version` e `decision` na revisão, mas o fluxo precisa de justificativa e dados de publicação confirmados conforme a decisão. As rotas M03 permanecem na etapa 4.
 - A entrega desta branch tem destino `dev` no Monburan. A implementação do provedor de introspecção no HiMarshall, a publicação do contrato Gambs e a promoção `dev` → `main` têm destinos próprios. O aceite conjunto continua condicionado ao teste dos dois SHAs candidatos.
 

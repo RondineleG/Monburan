@@ -8,6 +8,7 @@ public class ListJobsRequest
     public string? City { get; set; }
     public string? State { get; set; }
     public bool? IsRemote { get; set; }
+    public bool InternationalOnly { get; set; }
     public string? Type { get; set; }
     public decimal? SalaryMin { get; set; }
     public decimal? SalaryMax { get; set; }

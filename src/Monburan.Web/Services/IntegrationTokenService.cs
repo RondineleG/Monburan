@@ -76,12 +76,6 @@ public sealed class IntegrationTokenService(ApplicationDbContext context, TimePr
         return true;
     }
 
-    public async Task<IntegrationToken?> ValidateAsync(string? secret, string requiredScope, CancellationToken cancellationToken)
-    {
-        var token = await FindActiveAsync(secret, cancellationToken);
-        return token is not null && GrantedScopes(token).Contains(requiredScope) ? token : null;
-    }
-
     public async Task<IntegrationToken?> FindActiveAsync(string? secret, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(secret) || !secret.StartsWith("mbi_", StringComparison.Ordinal))

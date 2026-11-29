@@ -433,7 +433,8 @@ public class JobRepository : IJobRepository
         EContractType? contractType = null,
         ESalaryPeriod? salaryPeriod = null,
         int? publishedWithinDays = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool internationalOnly = false)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var query = context.Jobs
@@ -451,6 +452,14 @@ public class JobRepository : IJobRepository
         else
         {
             query = query.Where(j => j.Status == EJobStatus.Active);
+        }
+
+        if (internationalOnly)
+        {
+            var now = DateTime.UtcNow;
+            query = query.Where(job => job.ExpirationDate > now && job.Location != null
+                && job.Location.Country != null && job.Location.Country.Trim() != string.Empty
+                && job.Location.Country.Trim().ToUpper() != "BR");
         }
 
         // Filtro por busca textual (aplicado no WHERE do SQL).

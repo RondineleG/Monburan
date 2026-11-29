@@ -2328,6 +2328,11 @@ namespace Monburan.Web.Migrations
                     b.Property<bool>("HasHighlight")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("HasInternationalJobs")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

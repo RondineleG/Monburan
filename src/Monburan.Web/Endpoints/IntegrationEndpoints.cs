@@ -21,6 +21,8 @@ namespace Monburan.Web.Endpoints;
 public static class IntegrationEndpoints
 {
     private const string Feature = "integracao-himarshall";
+    private const string InternationalFeedFeature = "integracao-himarshall-feed-internacional";
+    private const string InternationalJobsFeature = "vagas-internacionais";
 
     public static RouteGroupBuilder MapIntegrationEndpoints(this RouteGroupBuilder api)
     {
@@ -121,7 +123,7 @@ public static class IntegrationEndpoints
                 candidate.Name,
                 candidate.Email,
                 ActivePlan = subscription.Data?.Plan?.Name ?? "Free",
-                HasInternationalJobs = false,
+                HasInternationalJobs = subscription.Data?.Plan?.HasInternationalJobs == true,
                 DesiredRole = profile?.DesiredRole,
                 Category = profile?.Category,
                 City = profile?.City,
@@ -139,6 +141,7 @@ public static class IntegrationEndpoints
             ApplicationDbContext context,
             IntegrationTokenService tokens,
             IFeatureFlags flags,
+            ISubscriptionRepository subscriptions,
             SearchJobsUseCase useCase,
             CancellationToken cancellationToken,
             int? page = null,
@@ -148,11 +151,12 @@ public static class IntegrationEndpoints
             string? state = null,
             bool? isRemote = null) =>
         {
+            http.Response.Headers.CacheControl = "no-store";
             var header = http.Request.Headers.Authorization.ToString();
             var secret = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
-            var token = await tokens.ValidateAsync(secret, IntegrationTokenService.JobsScope, cancellationToken);
+            var token = await tokens.FindActiveAsync(secret, cancellationToken);
             if (token is null)
-                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Token de integração inválido, expirado ou revogado");
+                return IntegrationProblem(StatusCodes.Status401Unauthorized, "token_invalid");
 
             var holderActive = await context.Candidates.AsNoTracking()
                     .AnyAsync(candidate => candidate.Id == Id.Create(token.CandidateId) && !candidate.IsDeleted, cancellationToken)
@@ -164,6 +168,18 @@ public static class IntegrationEndpoints
             var principal = await IntegrationPrincipalAsync(context, token.UserId, cancellationToken);
             if (!await flags.IsEnabledAsync(Feature, principal, cancellationToken))
                 return Results.NotFound();
+            if (!IntegrationTokenService.GrantedScopes(token).Contains(IntegrationTokenService.JobsScope))
+                return IntegrationProblem(StatusCodes.Status403Forbidden, "scope_missing");
+
+            var internationalOnly = await flags.IsEnabledAsync(InternationalFeedFeature, principal, cancellationToken);
+            if (internationalOnly)
+            {
+                var subscription = await subscriptions.GetActiveByCandidateIdAsync(Id.Create(token.CandidateId), cancellationToken);
+                if (subscription.Data?.Plan?.HasInternationalJobs != true)
+                    return IntegrationProblem(StatusCodes.Status403Forbidden, "jobs_plan_required");
+                if (!await flags.IsEnabledAsync(InternationalJobsFeature, principal, cancellationToken))
+                    return IntegrationProblem(StatusCodes.Status403Forbidden, "jobs_disabled");
+            }
 
             await tokens.MarkUsedAsync(token, cancellationToken);
 
@@ -175,7 +191,8 @@ public static class IntegrationEndpoints
                 City = city,
                 State = state,
                 IsRemote = isRemote,
-                CandidateId = token.CandidateId
+                CandidateId = token.CandidateId,
+                InternationalOnly = internationalOnly
             }, cancellationToken);
             if (result.Data is null)
                 return result.ToHttpResult();
@@ -196,6 +213,22 @@ public static class IntegrationEndpoints
                 Page = result.Data.Page,
                 Size = result.Data.Size
             };
+            if (internationalOnly)
+            {
+                var data = result.Data.Jobs.Zip(response.Jobs, (job, projected) => new
+                {
+                    projected.Id,
+                    projected.Title,
+                    CompanyName = projected.Company,
+                    ApplicationUrl = projected.ApplyUrl,
+                    job.City,
+                    job.State,
+                    job.Country,
+                    job.IsRemote,
+                    job.CreatedAt
+                });
+                return Results.Ok(new { response.Jobs, data, response.TotalCount, response.Page, response.Size, result.Data.TotalPages });
+            }
             return Results.Ok(response);
         })
         .AllowAnonymous()

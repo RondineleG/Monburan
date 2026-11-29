@@ -62,6 +62,9 @@ public class SubscriptionPlan : BaseEntity
     /// </summary>
     public bool HasAiAssistant { get; set; }
 
+    /// <summary>Inclui o feed de vagas internacionais para candidatos.</summary>
+    public bool HasInternationalJobs { get; set; }
+
     /// <summary>
     /// Indica se o plano está ativo para assinatura.
     /// </summary>
