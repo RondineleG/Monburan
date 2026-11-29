@@ -16,6 +16,14 @@ A `dev` do Monburan emite tokens e retorna vagas, mas `token-info` e `readiness-
 
 [Registro dos SHAs integrados e smokes](https://github.com/RondineleG/Gambs.Docs/issues/147#issuecomment-7249965411) · [Monburan #122](https://github.com/RondineleG/Monburan/pull/122) · [Contrato HI-MO e ensaio de migração](https://github.com/RondineleG/Monburan/issues/129#issuecomment-7248946106)
 
+### Estado da implementação na branch deste plano
+
+- A primeira fatia de compatibilidade adiciona `value` à emissão e traz `token-info` e `readiness-summary` para o modelo de tokens já integrado na `dev`. A consulta de vagas mantém seu formato atual. O contrato de cursor, a introspecção no HiMarshall e o vínculo de titular entre os dois serviços ainda precisam ser fechados no #129.
+- A moderação existente grava na mesma unidade de trabalho a decisão, a vaga aprovada e sua revisão inicial. A guarda de transição do PostgreSQL impede publicar uma vaga da aprovação concorrente que perdeu a decisão. O contrato M03 ainda exige a aprovação do upload privado e dos campos de revisão. O OpenAPI de destino aceita apenas `version` e `decision` na revisão, mas o fluxo precisa de justificativa e dados de publicação confirmados conforme a decisão. As rotas M03 permanecem na etapa 4.
+- A entrega desta branch tem destino `dev` no Monburan. A implementação do provedor de introspecção no HiMarshall, a publicação do contrato Gambs e a promoção `dev` → `main` têm destinos próprios. O aceite conjunto continua condicionado ao teste dos dois SHAs candidatos.
+
+[Proposta de revisão M03](https://github.com/RondineleG/Monburan/issues/127#issuecomment-7248608981) · [Compatibilidade HI-MO](https://github.com/RondineleG/Monburan/issues/129)
+
 ## 2. Etapa 0 — preparar e fixar a execução
 
 **Responsáveis:** mantenedores de Monburan e HiMarshall. A coordenação registra a atribuição e o aceite conforme o pacote Gambs vigente.

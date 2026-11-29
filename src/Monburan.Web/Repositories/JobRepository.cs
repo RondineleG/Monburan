@@ -47,11 +47,16 @@ public class JobRepository : IJobRepository
     public async Task<RequestResult<Job>> CreateAsync(Job entity, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        AddCreation(context, entity);
+        await context.SaveChangesAsync(cancellationToken);
+        return RequestResult<Job>.Success(entity);
+    }
+
+    internal static void AddCreation(ApplicationDbContext context, Job entity)
+    {
         entity.PublishedAt ??= entity.Status == EJobStatus.Active ? DateTime.UtcNow : null;
         context.Jobs.Add(entity);
         context.JobRevisions.Add(JobRevision.Capture(entity, 1, EJobRevisionAction.Created, entity.CreatedBy));
-        await context.SaveChangesAsync(cancellationToken);
-        return RequestResult<Job>.Success(entity);
     }
 
     public async Task<RequestResult<Job>> DeleteAsync(Id id, CancellationToken cancellationToken = default)

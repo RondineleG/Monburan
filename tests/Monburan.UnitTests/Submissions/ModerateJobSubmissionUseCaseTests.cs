@@ -19,7 +19,6 @@ public class ModerateJobSubmissionUseCaseTests
     private static readonly AdminActor Moderator = new("mod-1", "moderador@monburan.com.br");
 
     private readonly IJobSubmissionRepository _submissions = Substitute.For<IJobSubmissionRepository>();
-    private readonly IJobRepository _jobs = Substitute.For<IJobRepository>();
     private readonly IAdminAuditLog _audit = Substitute.For<IAdminAuditLog>();
     private readonly JobSubmission _submission;
     private readonly ModerateJobSubmissionUseCase _useCase;
@@ -29,12 +28,10 @@ public class ModerateJobSubmissionUseCaseTests
         _submission = Pending();
         _submissions.GetByIdAsync(Arg.Any<Id>(), Arg.Any<CancellationToken>())
             .Returns(_ => RequestResult<JobSubmission>.Success(_submission));
-        _submissions.UpdateAsync(Arg.Any<JobSubmission>(), Arg.Any<CancellationToken>())
+        _submissions.CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Any<Job?>(), Arg.Any<CancellationToken>())
             .Returns(call => RequestResult<JobSubmission>.Success(call.Arg<JobSubmission>()));
-        _jobs.CreateAsync(Arg.Any<Job>(), Arg.Any<CancellationToken>())
-            .Returns(call => RequestResult<Job>.Success(call.Arg<Job>()));
 
-        _useCase = new ModerateJobSubmissionUseCase(_submissions, _jobs, new JobValidator(), _audit);
+        _useCase = new ModerateJobSubmissionUseCase(_submissions, new JobValidator(), _audit);
     }
 
     [Fact]
@@ -43,7 +40,7 @@ public class ModerateJobSubmissionUseCaseTests
         var result = await _useCase.ExecuteAsync(ApproveWhatsApp());
 
         result.Status.Should().Be(EResultStatus.Success);
-        await _jobs.Received(1).CreateAsync(Arg.Is<Job>(job =>
+        await _submissions.Received(1).CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job>(job =>
             job.PublicationType == EPublicationType.External
             && job.AdvertiserId == null
             && job.CompanyName == "Transportes Exemplo"
@@ -78,7 +75,7 @@ public class ModerateJobSubmissionUseCaseTests
         var result = await _useCase.ExecuteAsync(request);
 
         result.Status.Should().Be(EResultStatus.HasValidation);
-        await _jobs.DidNotReceive().CreateAsync(Arg.Any<Job>(), Arg.Any<CancellationToken>());
+        await _submissions.DidNotReceive().CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job?>(job => job != null), Arg.Any<CancellationToken>());
         _submission.Status.Should().Be(ESubmissionStatus.Pending);
     }
 
@@ -91,19 +88,19 @@ public class ModerateJobSubmissionUseCaseTests
         var result = await _useCase.ExecuteAsync(request);
 
         result.Status.Should().Be(EResultStatus.HasValidation);
-        await _jobs.DidNotReceive().CreateAsync(Arg.Any<Job>(), Arg.Any<CancellationToken>());
+        await _submissions.DidNotReceive().CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job?>(job => job != null), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task WhenTheDecisionCannotBeSaved_TheCreatedJobIsRemoved()
+    public async Task WhenTheDecisionCannotBeSaved_AuditDoesNotReportAnApproval()
     {
-        _submissions.UpdateAsync(Arg.Any<JobSubmission>(), Arg.Any<CancellationToken>())
+        _submissions.CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Any<Job?>(), Arg.Any<CancellationToken>())
             .Returns(RequestResult<JobSubmission>.WithError("banco fora do ar"));
 
         var result = await _useCase.ExecuteAsync(ApproveWhatsApp());
 
         result.Status.Should().NotBe(EResultStatus.Success);
-        await _jobs.Received(1).DeleteAsync(Arg.Any<Id>(), Arg.Any<CancellationToken>());
+        await _audit.DidNotReceive().RecordAsync(Arg.Any<AdminAuditRecord>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -115,7 +112,7 @@ public class ModerateJobSubmissionUseCaseTests
         var result = await _useCase.ExecuteAsync(request);
 
         result.Status.Should().Be(EResultStatus.HasValidation);
-        await _jobs.DidNotReceive().CreateAsync(Arg.Any<Job>(), Arg.Any<CancellationToken>());
+        await _submissions.DidNotReceive().CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job?>(job => job != null), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -123,7 +120,7 @@ public class ModerateJobSubmissionUseCaseTests
     {
         await _useCase.ExecuteAsync(ApproveWhatsApp());
 
-        await _jobs.Received(1).CreateAsync(Arg.Is<Job>(job => job.Salary == null), Arg.Any<CancellationToken>());
+        await _submissions.Received(1).CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job>(job => job.Salary == null), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -142,7 +139,7 @@ public class ModerateJobSubmissionUseCaseTests
 
         result.Status.Should().Be(EResultStatus.Success);
         _submission.Status.Should().Be(ESubmissionStatus.Rejected);
-        await _jobs.DidNotReceive().CreateAsync(Arg.Any<Job>(), Arg.Any<CancellationToken>());
+        await _submissions.DidNotReceive().CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job?>(job => job != null), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -175,7 +172,7 @@ public class ModerateJobSubmissionUseCaseTests
         result.Status.Should().Be(EResultStatus.Success);
         _submission.Status.Should().Be(ESubmissionStatus.Duplicate);
         _submission.DuplicateOfJobId!.Value.Should().Be(jobId);
-        await _jobs.DidNotReceive().CreateAsync(Arg.Any<Job>(), Arg.Any<CancellationToken>());
+        await _submissions.DidNotReceive().CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job?>(job => job != null), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -199,7 +196,7 @@ public class ModerateJobSubmissionUseCaseTests
         var again = await _useCase.ExecuteAsync(ApproveWhatsApp());
 
         again.Status.Should().Be(EResultStatus.DomainError);
-        await _jobs.DidNotReceive().CreateAsync(Arg.Any<Job>(), Arg.Any<CancellationToken>());
+        await _submissions.DidNotReceive().CommitDecisionAsync(Arg.Any<JobSubmission>(), Arg.Is<Job?>(job => job != null), Arg.Any<CancellationToken>());
     }
 
     [Fact]
