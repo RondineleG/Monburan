@@ -21,6 +21,15 @@ Fora de `/api`, também anônimos: `GET /robots.txt`, `GET /sitemap.xml`, `GET /
 
 As rotas `/api/v1/**` exigem `Authorization: Bearer` (policy `ApiBearer`), exceto as marcadas como anônimas na tabela abaixo. `/api/auth/*` é anônimo. As respostas são ProblemDetails; a API nunca redireciona para login em cookie.
 
+### Integração HiMarshall
+
+- `POST /api/v1/integrations/tokens` usa o JWT de candidato. A resposta de emissão mantém `id` e inclui o mesmo identificador em `value` para compatibilidade com o cliente anterior. O token em claro só aparece na emissão.
+- `GET /api/v1/integrations/token-info` usa o token de integração `mbi_` e retorna apenas `scopes`. A validação confere a conta ativa, o perfil de candidato vinculado e a flag `integracao-himarshall`.
+- `GET /api/v1/integrations/readiness-summary` exige o escopo `readiness:read`. O resumo usa o perfil e a assinatura ativa do titular e conta currículos. O acesso ao resumo independe da consulta de vagas. `hasInternationalJobs` permanece `false` enquanto o feed internacional não estiver disponível neste contrato.
+- As duas leituras usam `Cache-Control: no-store`. Credencial inválida, expirada ou revogada retorna `401` com `token_invalid`. A flag desativada ou a falta de escopo para o resumo retornam `403`.
+
+O formato de `GET /api/v1/integrations/jobs` permanece o da `dev`. O contrato de consulta consentida com `X-Consent-Id`, introspecção e paginação por cursor continua em [HI-MO #129](https://github.com/RondineleG/Monburan/issues/129).
+
 ## Endpoints `/api/v1`
 
 | Método | Endpoint | Auth | Descrição |

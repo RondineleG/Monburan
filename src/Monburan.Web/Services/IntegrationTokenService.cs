@@ -78,15 +78,24 @@ public sealed class IntegrationTokenService(ApplicationDbContext context, TimePr
 
     public async Task<IntegrationToken?> ValidateAsync(string? secret, string requiredScope, CancellationToken cancellationToken)
     {
+        var token = await FindActiveAsync(secret, cancellationToken);
+        return token is not null && GrantedScopes(token).Contains(requiredScope) ? token : null;
+    }
+
+    public async Task<IntegrationToken?> FindActiveAsync(string? secret, CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(secret) || !secret.StartsWith("mbi_", StringComparison.Ordinal))
             return null;
 
         var token = await context.IntegrationTokens
             .SingleOrDefaultAsync(row => row.TokenHash == Hash(secret), cancellationToken);
-        if (token is null || token.RevokedAt is not null || token.ExpiresAt <= timeProvider.GetUtcNow().UtcDateTime)
+        if (token is null || token.IsDeleted || token.RevokedAt is not null || token.ExpiresAt <= timeProvider.GetUtcNow().UtcDateTime)
             return null;
-        return token.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(requiredScope) ? token : null;
+        return token;
     }
+
+    public static string[] GrantedScopes(IntegrationToken token) =>
+        token.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
     public async Task MarkUsedAsync(IntegrationToken token, CancellationToken cancellationToken)
     {

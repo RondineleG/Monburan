@@ -121,6 +121,54 @@ public sealed class IntegrationTokensApiTests : IClassFixture<MonburanApiFactory
     }
 
     [Fact]
+    public async Task ReadinessToken_ReportsScopesAndSummary_ThenRevocationBlocksBoth()
+    {
+        await EnableIntegrationFlagAsync();
+        var ownerToken = await LoginAsync();
+        var issued = await CreateTokenAsync(ownerToken, ["readiness:read"]);
+        var token = issued.GetProperty("token").GetString()!;
+        issued.GetProperty("value").GetGuid().Should().Be(issued.GetProperty("id").GetGuid());
+
+        using var info = await SendBearerAsync(HttpMethod.Get, "/api/v1/integrations/token-info", token);
+        info.StatusCode.Should().Be(HttpStatusCode.OK);
+        info.Headers.CacheControl!.NoStore.Should().BeTrue();
+        var infoBody = await info.Content.ReadFromJsonAsync<JsonElement>();
+        infoBody.GetProperty("scopes").EnumerateArray().Select(item => item.GetString()).Should().Equal("readiness:read");
+
+        using var summary = await SendBearerAsync(HttpMethod.Get, "/api/v1/integrations/readiness-summary", token);
+        summary.StatusCode.Should().Be(HttpStatusCode.OK);
+        summary.Headers.CacheControl!.NoStore.Should().BeTrue();
+        var body = await summary.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("candidateId").GetGuid().Should().NotBeEmpty();
+        body.GetProperty("email").GetString().Should().Be(CandidateEmail);
+        body.GetProperty("hasInternationalJobs").GetBoolean().Should().BeFalse();
+        body.TryGetProperty("token", out _).Should().BeFalse();
+
+        using var revoke = await SendBearerAsync(HttpMethod.Delete, $"/api/v1/integrations/tokens/{issued.GetProperty("id").GetGuid()}", ownerToken);
+        revoke.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        foreach (var path in new[] { "/api/v1/integrations/token-info", "/api/v1/integrations/readiness-summary" })
+        {
+            using var rejected = await SendBearerAsync(HttpMethod.Get, path, token);
+            rejected.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            (await rejected.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("token_invalid");
+        }
+    }
+
+    [Fact]
+    public async Task JobsToken_CanReadScopesButCannotReadReadiness()
+    {
+        await EnableIntegrationFlagAsync();
+        var issued = await CreateTokenAsync(await LoginAsync(), ["jobs:read"]);
+        var token = issued.GetProperty("token").GetString()!;
+
+        using var info = await SendBearerAsync(HttpMethod.Get, "/api/v1/integrations/token-info", token);
+        info.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var summary = await SendBearerAsync(HttpMethod.Get, "/api/v1/integrations/readiness-summary", token);
+        summary.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await summary.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString().Should().Be("scope_missing");
+    }
+
+    [Fact]
     public async Task TokenEndpoints_RequireCandidateBearerAndRejectUnknownScopes()
     {
         await EnableIntegrationFlagAsync();
