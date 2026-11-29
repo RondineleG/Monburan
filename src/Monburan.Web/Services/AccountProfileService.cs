@@ -24,6 +24,7 @@ public sealed class AccountProfileService
         var normalized = Normalize(email);
         await using var context = await _contextFactory.CreateDbContextAsync();
 
+
         var candidates = await context.Candidates
             .Where(c => !c.IsDeleted && c.Email.ToLower() == normalized)
             .ToListAsync();
@@ -92,6 +93,15 @@ public sealed class AccountProfileService
         var now = DateTime.UtcNow;
         await using var context = await _contextFactory.CreateDbContextAsync();
 
+        var userIds = await context.Users
+            .Where(user => user.Email != null && user.Email.ToLower() == normalized)
+            .Select(user => user.Id)
+            .ToListAsync();
+        var integrationTokens = await context.IntegrationTokens
+            .Where(token => userIds.Contains(token.UserId))
+            .ToListAsync();
+        context.IntegrationTokens.RemoveRange(integrationTokens);
+
         var candidates = await context.Candidates
             .Where(c => c.Email.ToLower() == normalized)
             .ToListAsync();
@@ -123,6 +133,12 @@ public sealed class AccountProfileService
                 .ToListAsync();
             foreach (var share in shares)
                 share.RevokedAt = now;
+
+            var applications = await context.Applications
+                .Where(a => a.CandidateId == candidateId && a.ResumeSnapshotJson != null)
+                .ToListAsync();
+            foreach (var application in applications)
+                application.ResumeSnapshotJson = null;
         }
 
         var advertisers = await context.Advertisers
