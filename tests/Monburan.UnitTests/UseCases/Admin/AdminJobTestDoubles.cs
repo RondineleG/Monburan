@@ -81,7 +81,7 @@ internal sealed class FakeJobRepository : IJobRepository
         decimal? salaryMax = null, string? category = null, Guid? advertiserId = null, int page = 1, int size = 10,
         string? type = null, string? sortBy = null, bool? sortDescending = null, EContractType? contractType = null,
         ESalaryPeriod? salaryPeriod = null, int? publishedWithinDays = null,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default, bool internationalOnly = false) =>
         throw new NotSupportedException();
 
     public Task<RequestResult<PagedResponse<Job>>> SearchPublicByAdvertiserAsync(

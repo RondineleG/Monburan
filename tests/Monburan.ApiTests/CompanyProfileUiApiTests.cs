@@ -145,7 +145,7 @@ public class CompanyProfileUiApiTests
             decimal? salaryMin, decimal? salaryMax, string? category, Guid? advertiserId,
             int page, int size, string? type, string? sortBy, bool? sortDescending,
             EContractType? contractType, ESalaryPeriod? salaryPeriod, int? publishedWithinDays,
-            CancellationToken cancellationToken) =>
+            CancellationToken cancellationToken, bool internationalOnly) =>
             Task.FromResult(RequestResult<PagedResponse<Job>>.WithError("Falha simulada na busca de vagas"));
 
         Task<RequestResult<PagedResponse<Job>>> IJobRepository.SearchPublicByAdvertiserAsync(

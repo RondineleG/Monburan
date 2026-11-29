@@ -50,7 +50,7 @@ public class JobSubmissionRepository : IJobSubmissionRepository
     /// Grava a decisão. A entidade chega desanexada (carregada em outra unidade de trabalho), então os campos são
     /// copiados para a versão rastreada e só o histórico novo é inserido.
     /// </summary>
-    public async Task<RequestResult<JobSubmission>> UpdateAsync(JobSubmission submission, CancellationToken cancellationToken = default)
+    public async Task<RequestResult<JobSubmission>> CommitDecisionAsync(JobSubmission submission, Job? publishedJob, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         // Serializa decisões da mesma sugestão: uma segunda aprovação precisa ler a primeira antes de decidir.
@@ -70,6 +70,9 @@ public class JobSubmissionRepository : IJobSubmissionRepository
 
         if (!JobSubmissionRules.CanTransition(tracked.Status, submission.Status))
             return RequestResult<JobSubmission>.WithDomainError("Esta sugestão já foi decidida ou alterada. Atualize a lista antes de tentar de novo.");
+
+        if (publishedJob is not null)
+            JobRepository.AddCreation(context, publishedJob);
 
         tracked.Status = submission.Status;
         tracked.ModerationNote = submission.ModerationNote;

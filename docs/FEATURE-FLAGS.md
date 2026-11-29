@@ -76,6 +76,10 @@ Mantenha poucas flags ativas ao mesmo tempo (até umas 10): cada uma dobra os ca
 
 ## Flag não é plano
 
+Para o feed legado do HiMarshall em homologação, habilite `integracao-himarshall` e `integracao-himarshall-feed-internacional` apenas para o grupo autorizado. Depois habilite `vagas-internacionais` para os candidatos desse grupo que devem consultar o feed. O plano ativo precisa conceder `HasInternationalJobs`; a flag controla o rollout. A migração concede o direito aos planos de candidato Premium existentes.
+
+Para voltar ao formato anterior da consulta, desligue `integracao-himarshall-feed-internacional`. Para interromper as leituras da integração, desligue `integracao-himarshall`. A revogação permanece acessível ao titular. A liberação em produção depende do contrato consentido descrito no plano de execução.
+
 Regra de negócio permanente ("Premium tem assistente de IA", "Free publica até 5 vagas") fica nos **planos**
 (`SubscriptionPlan`). Flag é temporária e serve para liberar com segurança. Uma funcionalidade nova paga pode usar os
 dois: a flag decide se já existe para aquela conta; o plano decide se ela pode usar.

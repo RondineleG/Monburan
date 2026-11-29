@@ -18,18 +18,15 @@ namespace Monburan.Core.UseCases.Submissions;
 public sealed class ModerateJobSubmissionUseCase : IUseCase<ModerateJobSubmissionRequest, Guid>
 {
     private readonly IJobSubmissionRepository _submissions;
-    private readonly IJobRepository _jobs;
     private readonly IEntityValidator<Job> _jobValidator;
     private readonly IAdminAuditLog _audit;
 
     public ModerateJobSubmissionUseCase(
         IJobSubmissionRepository submissions,
-        IJobRepository jobs,
         IEntityValidator<Job> jobValidator,
         IAdminAuditLog audit)
     {
         _submissions = submissions;
-        _jobs = jobs;
         _jobValidator = jobValidator;
         _audit = audit;
     }
@@ -78,12 +75,7 @@ public sealed class ModerateJobSubmissionUseCase : IUseCase<ModerateJobSubmissio
         }
 
         if (publishedJob is not null)
-        {
-            var created = await _jobs.CreateAsync(publishedJob, cancellationToken);
-            if (created.Status != EResultStatus.Success)
-                return RequestResult<Guid>.FromResult(created);
             submission.ApprovedJobId = publishedJob.Id;
-        }
 
         if (request.Decision == ESubmissionDecision.Duplicate)
         {
@@ -105,14 +97,9 @@ public sealed class ModerateJobSubmissionUseCase : IUseCase<ModerateJobSubmissio
             TenantId = "default"
         });
 
-        var updated = await _submissions.UpdateAsync(submission, cancellationToken);
+        var updated = await _submissions.CommitDecisionAsync(submission, publishedJob, cancellationToken);
         if (updated.Status != EResultStatus.Success)
-        {
-            // Sem a decisão gravada, a vaga criada não pode ficar publicada sem sugestão aprovada: desfaz a criação
-            if (publishedJob is not null)
-                await _jobs.DeleteAsync(publishedJob.Id, cancellationToken);
             return RequestResult<Guid>.FromResult(updated);
-        }
 
         await _audit.RecordAsync(new AdminAuditRecord(
             AdminAuditActions.SubmissionDecided,

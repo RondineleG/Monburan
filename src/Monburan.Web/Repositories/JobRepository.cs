@@ -47,11 +47,16 @@ public class JobRepository : IJobRepository
     public async Task<RequestResult<Job>> CreateAsync(Job entity, CancellationToken cancellationToken = default)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
+        AddCreation(context, entity);
+        await context.SaveChangesAsync(cancellationToken);
+        return RequestResult<Job>.Success(entity);
+    }
+
+    internal static void AddCreation(ApplicationDbContext context, Job entity)
+    {
         entity.PublishedAt ??= entity.Status == EJobStatus.Active ? DateTime.UtcNow : null;
         context.Jobs.Add(entity);
         context.JobRevisions.Add(JobRevision.Capture(entity, 1, EJobRevisionAction.Created, entity.CreatedBy));
-        await context.SaveChangesAsync(cancellationToken);
-        return RequestResult<Job>.Success(entity);
     }
 
     public async Task<RequestResult<Job>> DeleteAsync(Id id, CancellationToken cancellationToken = default)
@@ -428,7 +433,8 @@ public class JobRepository : IJobRepository
         EContractType? contractType = null,
         ESalaryPeriod? salaryPeriod = null,
         int? publishedWithinDays = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool internationalOnly = false)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var query = context.Jobs
@@ -446,6 +452,14 @@ public class JobRepository : IJobRepository
         else
         {
             query = query.Where(j => j.Status == EJobStatus.Active);
+        }
+
+        if (internationalOnly)
+        {
+            var now = DateTime.UtcNow;
+            query = query.Where(job => job.ExpirationDate > now && job.Location != null
+                && job.Location.Country != null && job.Location.Country.Trim() != string.Empty
+                && job.Location.Country.Trim().ToUpper() != "BR");
         }
 
         // Filtro por busca textual (aplicado no WHERE do SQL).
