@@ -67,7 +67,7 @@ public sealed class ModerateJobSubmissionUseCase : IUseCase<ModerateJobSubmissio
                 break;
 
             case ESubmissionDecision.Approve:
-                var built = BuildJob(submission, request);
+                var built = BuildJob(submission, request, _jobValidator);
                 if (built.Error is not null)
                     return built.Error;
                 publishedJob = built.Job;
@@ -113,7 +113,8 @@ public sealed class ModerateJobSubmissionUseCase : IUseCase<ModerateJobSubmissio
         return RequestResult<Guid>.Success(submission.Id.Value);
     }
 
-    private (Job? Job, RequestResult<Guid>? Error) BuildJob(JobSubmission submission, ModerateJobSubmissionRequest request)
+    public static (Job? Job, RequestResult<Guid>? Error) BuildJob(
+        JobSubmission submission, ModerateJobSubmissionRequest request, IEntityValidator<Job> jobValidator)
     {
         if (request.Channel is null)
             return (null, RequestResult<Guid>.WithValidationError("Escolha como a candidatura é feita (site, WhatsApp, e-mail ou presencial).", "Channel"));
@@ -162,7 +163,7 @@ public sealed class ModerateJobSubmissionUseCase : IUseCase<ModerateJobSubmissio
             TenantId = "default"
         };
 
-        var validation = _jobValidator.Validate(job);
+        var validation = jobValidator.Validate(job);
         if (!validation.IsValid)
         {
             var first = validation.Errors.First();

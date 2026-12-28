@@ -7,12 +7,21 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-BASE parcial. [#138 em dev](https://github.com/RondineleG/Monburan/pull/138#issuecomment-8136216531) após #122, #130 e #133. [Atribuição do teste com vagas](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8136443286). |
-| Último SHA de código | `0b3a3673ed3539322b3fcb3da41890fa015ff6d0` sobre `d1f1d89a2dbd01a083434bf24429cc4cef605a07` |
-| Branch | `fix/pais-feed-internacional` → `dev` |
+| Fase atual | MO-BASE parcial. [#139 integrado](https://github.com/RondineleG/Monburan/pull/139#issuecomment-8136503618) e [atribuição M03](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8137174030). |
+| Último SHA de código | `d4af24fcd56739e9ff7fee68f64fb9fd83a8e9ae` sobre `2f3da05115819bb19e149681e786188bfde6efa8` |
+| Branch | `feat/m03-importacao-privada` → `dev` |
 | Provider | Bancada local Windows · 28/12/2026 UTC |
-| Próxima ação | Conferir o [checkpoint pós-merge](https://github.com/RondineleG/Gambs.Plan/issues/10), validar imagem de baixa confiança, matching e candidatura. |
-| Bloqueios | GitHub Actions com bloqueio por faturamento. O mantenedor aceita evidências locais nesse caso. #127 (imagem) e #129 (consentimento) continuam pendentes. |
+| Próxima ação | Conferir [smoke e checkpoint](https://github.com/RondineleG/Gambs.Plan/issues/10). Homologar confiança do extrator, matching, candidatura e contrato web/mobile na base integrada. |
+| Bloqueios | CI anterior impedido por faturamento. Exceção local autorizada somente com evidência. O vínculo consentido continua dependente de [#129](https://github.com/RondineleG/Monburan/issues/129). |
+
+## M03 · Importação privada e decisão humana
+
+- [x] **G2** · `dotnet build Monburan.sln -c Release --no-restore -warnaserror` sem erros ou avisos. Em Release, `dotnet test --no-build --no-restore` por projeto. 1.509 unitários, 316 de API, 89 de integração e 102 E2E Chromium. Total de 2.016, sem falhas ou saltos. A compilação inclui Android. A suíte de interface em aparelho não está nessa contagem.
+- [x] **G3** · [Decisão #127](https://github.com/RondineleG/Monburan/issues/127#issuecomment-8137109893) e [rotas, campos e limites](../M03.md). A migração PostgreSQL adiciona três tabelas e índices. EF sem mudanças pendentes. O POST de revisão continua aceitando apenas `version` e `decision`.
+- [x] **G4** · Acesso por titular, bloqueio de autorrevisão, revogação do papel com token ativo, filtro por grupo, limites de bytes e pixels, validação de tipo e digest. A auditoria NuGet direta e transitiva não encontrou pacotes vulneráveis nos dez projetos avaliados.
+- [x] **G5** · `SubmissionImportApiTests` e `SubmissionImportPostgresTests`. Quatro importações e quatro decisões concorrentes preservam o recibo, uma vaga e uma auditoria. Cobertos versão obsoleta, mudança de conteúdo, digest repetido, expiração, limpeza, falha de leitura e retomada. No ensaio adicional com PostgreSQL descartável e Chromium, o remetente recebeu 403 e o moderador leu a imagem sem cache. A aprovação pela página mudou a versão de 0 para 2 e vinculou a vaga. A imagem não foi entregue a anônimo.
+- [~] **G6 e G7** · Health local e desativação por flag. [Procedimento de reversão](../M03.md) preserva evidências. Parecer sobre o SHA da entrega no PR e smoke pós-merge na fila. Sem restauração de ambiente real nem promoção para produção.
+- [~] O envio exige revisão mesmo sem análise automática. Na página, o moderador pode acionar o extrator existente. A bancada não usou provedor de IA real, dados reais ou ATS para vagas externas. A validação de baixa confiança com provedor e o aceite integral de MO-BASE continuam pendentes.
 
 ## Projeção do país para HiMarshall
 

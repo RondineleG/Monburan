@@ -15,6 +15,9 @@
 @using Monburan.Core.Services
 @inject IJobSubmissionRepository Submissions
 @inject ModerateJobSubmissionUseCase Moderate
+@inject Monburan.Web.Services.SubmissionImportService Imports
+@inject IFeatureFlags ImportFlags
+@inject Monburan.Web.Services.SubmissionModeratorAccess ModeratorAccess
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<AdminSugestoes> Logger
 @inject ExtractJobDraftUseCase ExtractDraft
@@ -139,7 +142,10 @@
                                 {
                                     <li>
                                         <strong>@candidate.Kind:</strong> @candidate.Title <small>(@candidate.Reason)</small>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" @onclick="() => MarkDuplicate(candidate)">Marcar como repetida</button>
+                                        @if (!importVersion.HasValue)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary ms-2" @onclick="() => MarkDuplicate(candidate)">Marcar como repetida</button>
+                                        }
                                     </li>
                                 }
                             </ul>
@@ -148,12 +154,26 @@
 
                     <article class="card" data-testid="admin-submission-decision">
                         <h3 class="h6">Decisão</h3>
+                        @if (importVersion.HasValue)
+                        {
+                            <p data-testid="private-source">Referência privada: @privateSource</p>
+                            @if (decision == ESubmissionDecision.Approve)
+                            {
+                                <label class="form-label" for="titulo-importado">Título confirmado *</label>
+                                <input id="titulo-importado" class="form-control mb-3" @bind="confirmedTitle" maxlength="200" />
+                                <label class="form-label" for="origem-publica">Fonte para publicação *</label>
+                                <input id="origem-publica" class="form-control mb-3" @bind="publicSource" maxlength="200" />
+                            }
+                        }
                         <div class="mb-3">
                             <label class="form-label" for="decisao">Decisão</label>
                             <select id="decisao" class="form-select" @bind="decision">
                                 <option value="@ESubmissionDecision.Approve">Aprovar e publicar como vaga externa</option>
                                 <option value="@ESubmissionDecision.NeedsMoreInformation">Pedir mais informações</option>
-                                <option value="@ESubmissionDecision.Duplicate">Marcar como duplicada</option>
+                                @if (!importVersion.HasValue)
+                                {
+                                    <option value="@ESubmissionDecision.Duplicate">Marcar como duplicada</option>
+                                }
                                 <option value="@ESubmissionDecision.Reject">Rejeitar</option>
                             </select>
                         </div>
@@ -262,6 +282,10 @@
     private List<DuplicateCandidate> duplicates = [];
     private JobSubmission? selected;
     private Guid? selectedId;
+    private int? importVersion;
+    private string? privateSource;
+    private string? publicSource;
+    private string? confirmedTitle;
     private AdminActor actor = new(string.Empty, "administrador");
     private ESubmissionDecision decision = ESubmissionDecision.Approve;
     private DecisionForm form = new();
@@ -295,7 +319,11 @@
 
     private async Task SelectAsync(Guid id)
     {
+        if (deciding) return;
         selectedId = id;
+        selected = null;
+        importVersion = null;
+        privateSource = publicSource = confirmedTitle = null;
         decisionError = null;
         form = new DecisionForm();
         decision = ESubmissionDecision.Approve;
@@ -307,6 +335,19 @@
             return;
         }
 
+        var import = await Imports.FindForModerationAsync(id, CancellationToken.None);
+        if (import is not null)
+        {
+            var state = await AuthenticationState.GetAuthenticationStateAsync();
+            if (!await CanReviewImportAsync(state.User))
+            {
+                Show("Acesso à revisão indisponível.", true);
+                return;
+            }
+        }
+        if (selectedId != id) return;
+        importVersion = import?.Version;
+        privateSource = import?.SourceRef;
         selected = found.Data;
         LoadStoredDraft();
         form.CompanyName = selected.CompanyName;
@@ -342,6 +383,18 @@
             if (request is null)
                 return;
 
+            if (importVersion is { } version)
+            {
+                decisionError = await DecideImportAsync(request, version);
+                if (decisionError is null)
+                {
+                    Show("Decisão registrada.", false);
+                    selected = null;
+                    selectedId = null;
+                    await LoadQueueAsync();
+                }
+                return;
+            }
             var result = await Moderate.ExecuteAsync(request);
             if (result.Status == EResultStatus.Success)
             {
@@ -365,6 +418,37 @@
         {
             deciding = false;
         }
+    }
+
+    private async Task<bool> CanReviewImportAsync(System.Security.Claims.ClaimsPrincipal user) =>
+        await ModeratorAccess.CanReviewAsync(user, CancellationToken.None)
+        && await ImportFlags.IsEnabledAsync("importacao-privada-vagas", user);
+
+    private async Task<string?> DecideImportAsync(ModerateJobSubmissionRequest request, int version)
+    {
+        var state = await AuthenticationState.GetAuthenticationStateAsync();
+        var moderator = state.User.ToAdminActor();
+        if (!Guid.TryParse(moderator.Id, out var userId)
+            || !await CanReviewImportAsync(state.User))
+            return "Acesso à revisão indisponível.";
+        var preparation = new PrepareSubmissionRequest(version, request.Note, confirmedTitle,
+            request.CompanyName, request.Description, publicSource,
+            request.ExpirationDate is DateTime date ? new DateTimeOffset(date.Date.AddDays(1), TimeSpan.Zero) : null,
+            request.Channel?.ToString(), request.ApplicationUrl, request.ApplicationContact,
+            request.ApplicationInstructions, request.CboCode, request.SalaryMin, request.SalaryMax, request.SalaryPeriod);
+        var saved = await Imports.PrepareAsync(userId, request.SubmissionId, preparation, CancellationToken.None);
+        if (saved.Error is not null) return saved.Error;
+        importVersion = version + 1;
+        var action = request.Decision switch
+        {
+            ESubmissionDecision.Approve => "approved",
+            ESubmissionDecision.Reject => "rejected",
+            ESubmissionDecision.NeedsMoreInformation => "changes_requested",
+            _ => throw new InvalidOperationException("Decisão incompatível com a importação.")
+        };
+        var result = await Imports.ReviewAsync(userId, moderator.Email, request.SubmissionId,
+            Guid.NewGuid().ToString("N"), new(version + 1, action), CancellationToken.None);
+        return result.Error;
     }
 
     private ModerateJobSubmissionRequest? BuildRequest()
@@ -415,6 +499,15 @@
         var submissionId = selected.Id;
         try
         {
+            if (importVersion.HasValue)
+            {
+                var state = await AuthenticationState.GetAuthenticationStateAsync();
+                if (!await CanReviewImportAsync(state.User))
+                {
+                    decisionError = "Acesso à revisão indisponível.";
+                    return;
+                }
+            }
             var result = await ExtractDraft.ExecuteAsync(new ExtractJobDraftRequest(submissionId.Value));
             if (result.Status == EResultStatus.Success && result.Data is not null)
             {

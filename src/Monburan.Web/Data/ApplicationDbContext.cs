@@ -52,6 +52,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
     public DbSet<IntegrationToken> IntegrationTokens => Set<IntegrationToken>();
 
+    public DbSet<SubmissionUpload> SubmissionUploads => Set<SubmissionUpload>();
+    public DbSet<SubmissionImport> SubmissionImports => Set<SubmissionImport>();
+    public DbSet<SubmissionReview> SubmissionReviews => Set<SubmissionReview>();
+
     public DbSet<JobSubmission> JobSubmissions => Set<JobSubmission>();
 
     public DbSet<JobSubmissionEvidence> JobSubmissionEvidences => Set<JobSubmissionEvidence>();
@@ -98,6 +102,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
         modelBuilder.Ignore<Language>();
 
         modelBuilder.ApplyEntityConfigurations();
+        SubmissionImport.Configure(modelBuilder);
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
