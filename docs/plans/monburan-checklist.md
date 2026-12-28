@@ -7,12 +7,20 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-GA · Perfil de visão homologado em laboratório. [MO-BASE aceito](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147597347) e [atribuição do consumidor](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147874324). |
-| Último SHA de código | `828d907cd6c30fad12a70eaedd1301d0b235dcfc` sobre `b89c39919f181b898d05bd90a2ddd934fb8870b4` |
-| Branch | `feat/mo-ga-extracao` → `dev` |
-| Provider | Laboratório local Windows · 28/12/2026 UTC |
-| Próxima ação | Conferir o SHA integrado, smoke e aceite na [Issue #10](https://github.com/RondineleG/Gambs.Plan/issues/10). Consultar a fila antes de atribuir MO-MIGRAR ou HI-MO. |
-| Bloqueios | A homologação local não libera produção. O vínculo entre produtos depende da [#129](https://github.com/RondineleG/Monburan/issues/129). |
+| Fase atual | MO-MIGRAR · M08 homologado em laboratório. [MO-GA aceito](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8148134190) e [atribuição de M08](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8148533923). |
+| Último SHA de código | `3cfdfe6ee8d8e1e1d2c12a0ff131c274bee131c5` sobre `764526d3ac2028a0c1fd7bb948dc7c52922143c0` |
+| Branch | `feat/mo-migrar-reconciliacao` → `dev` |
+| Provider | Windows, PostgreSQL 16 e Docker locais · 28/12/2026 UTC |
+| Próxima ação | Conferir o merge e o smoke na [Issue #10](https://github.com/RondineleG/Gambs.Plan/issues/10) e reconsultar a fila. |
+| Bloqueios | Sem autorização de corte real. A integração consentida com HiMarshall continua separada na [#129](https://github.com/RondineleG/Monburan/issues/129). |
+
+## MO-MIGRAR · [Ensaio M08, hashes e restauração](../auditorias/mo-migrar/M08.md)
+
+- [x] **Dependências** · [MO-BASE](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147597347) e [CONTRATOS](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8098047092) aceitos. Preflight 1.1.5 sem pendências para ambos os repositórios.
+- [x] **Origem** · [Recruiva #1](https://github.com/RondineleG/Recruiva/pull/1#issuecomment-8148531982) integrado em main `bda7580cc852495b37f272f4a39743c9af878124`. Exportação PostgreSQL em leitura com autorização por tenant, titular e arquivo. 130 testes aprovados e [checkpoint](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8148532729).
+- [x] **T-M08-P** · Dois relatórios idênticos, oito entidades com contagem, hash e ID mapeado. Logo verificado por tamanho e SHA-256. Conferidos IDs, datas, histórico e vínculos no destino isolado. O rollback restaurou dados e arquivos e preservou a sentinela.
+- [x] **T-M08-N** · Nove recortes inválidos bloqueados. Sem escrita no banco ou nos uploads durante o dry-run. A falta de permissão impede a exportação. O histórico anterior à candidatura, o arquivo divergente e o relatório obsoleto impedem confirmação.
+- [x] **Regressão** · Release com Android e build direto do utilitário em Release sem avisos. 1.544 unitários, 316 de API, 95 de integração e 102 de Chromium. Auditoria NuGet, Actionlint e scripts de CI. O parecer G7 e os resultados no SHA integrado ficam no PR e na Issue #10.
 
 ## MO-GA · [Ativação, ensaios e reversão](../MO-GA.md)
 
@@ -75,7 +83,7 @@
 ## Backlog do programa (DAG `produtos/monburan`)
 
 - [x] **MO-BASE** — vaga por imagem, revisão, matching, candidatura e contrato web/mobile (deps: ADR-ESCOPO). Aceite: baixa confiança ou vaga encerrada bloqueia avanço
-- [ ] **MO-MIGRAR** — dry-run de dados e arquivos Recruiva com mapa de IDs e versão (deps: MO-BASE, CONTRATOS; repo `Recruiva`)
+- [x] **MO-MIGRAR** — dry-run de dados e arquivos Recruiva com mapa de IDs e versão (deps: MO-BASE, CONTRATOS; repo `Recruiva`)
 - [ ] **HI-MO** — consulta de vagas com vínculo e consentimento revogável (deps: HI-BASE, MO-BASE, CONTRATOS) — compartilhada com HiMarshall
 - [x] **MO-GA** — adapter de extração multimodal por configuração (deps: MO-BASE, GA-MIN)
 - [ ] **HI-MO-STATUS** — sincronização mínima de status (deps: HI-MO, CONTRATOS)
