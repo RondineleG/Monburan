@@ -141,7 +141,7 @@ else
                         <div class="form-check">
                             <InputCheckbox id="scope-jobs" @bind-Value="Input.ScopeJobs" class="form-check-input" />
                             <label class="form-check-label" for="scope-jobs">
-                                jobs:read — vagas internacionais do seu perfil
+                                @(consentEnabled ? "jobs.read — vagas com consentimento verificado em cada leitura" : "jobs:read — vagas internacionais do seu perfil")
                             </label>
                         </div>
                         @if (_scopesError)
@@ -165,6 +165,7 @@ else
 @code {
     private bool canIssue;
     private string? message;
+    private bool consentEnabled;
     private bool _scopesError;
 
     private string? HiMarshallUrl => Configuration["Integrations:HiMarshallUrl"] is { Length: > 0 } url
@@ -197,6 +198,7 @@ else
         canIssue = HttpContext.User.GetCandidateId() is not null &&
             await FeatureFlags.IsEnabledAsync(IntegrationEndpoints.Feature, HttpContext.User, HttpContext.RequestAborted);
 
+        consentEnabled = canIssue && await FeatureFlags.IsEnabledAsync(IntegrationEndpoints.ConsentFeature, HttpContext.User, HttpContext.RequestAborted);
         tokens = await TokenService.ListAsync(user.Id, HttpContext.RequestAborted);
     }
 
@@ -239,7 +241,7 @@ else
     {
         var scopes = new List<string>(2);
         if (Input.ScopeReadiness) scopes.Add("readiness:read");
-        if (Input.ScopeJobs) scopes.Add("jobs:read");
+        if (Input.ScopeJobs) scopes.Add(consentEnabled ? IntegrationTokenService.ConsentScope : IntegrationTokenService.JobsScope);
         return scopes;
     }
 

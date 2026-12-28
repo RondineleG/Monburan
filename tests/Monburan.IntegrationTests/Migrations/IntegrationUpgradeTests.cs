@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 using Monburan.IntegrationTests.Infrastructure;
 
+using Npgsql;
 using Xunit;
 
 namespace Monburan.IntegrationTests.Migrations;
@@ -60,6 +61,20 @@ public sealed class IntegrationUpgradeTests
                     """);
             }
 
+            // A reconciliação não admite Down destrutivo. Exercitar o rollback suportado
+            // com cópia física da dev, dentro do PostgreSQL exclusivo deste teste.
+            var source = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString());
+            if (!legacy)
+            {
+                NpgsqlConnection.ClearPool((NpgsqlConnection)db.Database.GetDbConnection());
+                await using var admin = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(source.ConnectionString)
+                    { Database = "postgres", Pooling = false }.ConnectionString);
+                await admin.OpenAsync();
+                var template = new NpgsqlCommandBuilder().QuoteIdentifier(source.Database!);
+                await using var backup = new NpgsqlCommand($"CREATE DATABASE dev_backup TEMPLATE {template}", admin);
+                await backup.ExecuteNonQueryAsync();
+            }
+
             await db.Database.MigrateAsync();
             await db.Database.MigrateAsync();
             (await db.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
@@ -77,6 +92,23 @@ public sealed class IntegrationUpgradeTests
             {
                 token.CandidateId.Should().NotBeEmpty();
                 token.RevokedAt.Should().BeNull();
+
+                await using var admin = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(source.ConnectionString)
+                    { Database = "postgres", Pooling = false }.ConnectionString);
+                await admin.OpenAsync();
+                await using var restore = new NpgsqlCommand("CREATE DATABASE dev_restored TEMPLATE dev_backup", admin);
+                await restore.ExecuteNonQueryAsync();
+                source.Database = "dev_restored";
+                await using var restored = new NpgsqlConnection(source.ConnectionString);
+                await restored.OpenAsync();
+                await using var check = new NpgsqlCommand("""
+                    SELECT count(*) FROM "IntegrationTokens"
+                    WHERE "CandidateId" = @candidate AND "TokenHash" = @hash AND "RevokedAt" IS NULL
+                      AND "Scopes" = 'readiness:read jobs:read'
+                    """, restored);
+                check.Parameters.AddWithValue("candidate", token.CandidateId);
+                check.Parameters.AddWithValue("hash", token.TokenHash);
+                (await check.ExecuteScalarAsync()).Should().Be(1L);
             }
         }
         finally

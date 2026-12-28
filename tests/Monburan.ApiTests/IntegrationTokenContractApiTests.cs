@@ -37,6 +37,36 @@ public sealed class IntegrationTokenContractApiTests(MonburanApiFactory factory)
         registration.StatusCode.Should().Be(HttpStatusCode.Created, await registration.Content.ReadAsStringAsync());
         var jwt = (await registration.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accessToken").GetString()!;
 
+        async Task<HttpResponseMessage> IssueAsync(params string[] scopes)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/integrations/tokens")
+            {
+                Content = JsonContent.Create(new { name = "HiMarshall", scopes })
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+            return await client.SendAsync(request);
+        }
+
+        using var disabled = await IssueAsync(" JOBS.READ ");
+        disabled.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        foreach (var name in new[] { "integracao-himarshall-consentimento", "integracao-himarshall-feed-internacional" })
+            (await admin.SaveFlagAsync(new FeatureFlagInput(null, name, "Integração", true, [], null), actor))
+                .Status.Should().Be(EResultStatus.Success);
+
+        using var mixed = await IssueAsync("jobs.read", "jobs:read");
+        mixed.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using var strict = await IssueAsync("jobs.read", "readiness:read");
+        strict.StatusCode.Should().Be(HttpStatusCode.OK);
+        var strictToken = (await strict.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+        using var downgrade = await GetAsync(client, "jobs", strictToken);
+        downgrade.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var stillReady = await GetAsync(client, "readiness-summary", strictToken);
+        stillReady.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var legacy = await IssueAsync("jobs:read");
+        var legacyToken = (await legacy.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+        using var upgrade = await GetAsync(client, "jobs?limit=1", legacyToken);
+        upgrade.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
         using var issue = new HttpRequestMessage(HttpMethod.Post, "/api/v1/integrations/tokens")
         {
             Content = JsonContent.Create(new { name = "HiMarshall", scopes = new[] { "readiness:read" } })
