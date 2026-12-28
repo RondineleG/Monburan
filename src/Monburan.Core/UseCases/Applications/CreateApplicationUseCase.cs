@@ -72,7 +72,7 @@ public class CreateApplicationUseCase : IUseCase<CreateApplicationRequest, Appli
             return RequestResult<ApplicationResponse>.Success(recovered);
         }
 
-        if (job.Status != EJobStatus.Active)
+        if (job.IsDeleted || job.Status != EJobStatus.Active || job.ExpirationDate <= DateTime.UtcNow)
             return RequestResult<ApplicationResponse>.WithConflict("Vaga não está mais ativa.");
 
         // Vaga externa recebe candidatura no canal da fonte (site, WhatsApp, e-mail ou presencial), nunca na Monburan

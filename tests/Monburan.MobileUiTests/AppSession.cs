@@ -116,6 +116,21 @@ public sealed class AppSession : IDisposable
 
     private void EnterWebView(TimeSpan? timeout = null)
     {
+        // No Android 14 o socket de depuração pode aparecer durante a primeira renderização.
+        // Espere conteúdo acessível na janela nativa antes de conectar o ChromeDriver.
+        if (Driver.Context == "NATIVE_APP")
+        {
+            try
+            {
+                Wait(TimeSpan.FromSeconds(8)).Until(_ =>
+                    Driver.FindElements(By.XPath("//android.webkit.WebView//*")).Count > 0);
+            }
+            catch (WebDriverTimeoutException)
+            {
+                // Algumas WebViews não expõem os filhos ao UiAutomator. A verificação do DOM ainda é obrigatória.
+            }
+        }
+
         // Repete até a WebView aceitar o contexto e responder: logo após abrir o app ela ainda pode estar sem DevTools
         Wait(timeout).Until(_ =>
         {
@@ -297,7 +312,8 @@ public sealed class AppSession : IDisposable
     public string? AttributeOf(string css, string attribute) => WaitFor(css).GetAttribute(attribute);
 
     /// <summary>Toca num item da barra inferior (Início, Vagas, Candidaturas, Avisos, Perfil).</summary>
-    public void GoTo(string label) => TapText(".bottom-nav__link", label);
+    public void GoTo(string label) =>
+        TapUntilShown(".bottom-nav__link", label, ".bottom-nav__link[aria-current=page]", label);
 
     /// <summary>
     /// Toca no botão e espera o resultado aparecer; se não aparecer em 12 s, toca de novo (até 3 vezes). Para validações
@@ -339,7 +355,9 @@ public sealed class AppSession : IDisposable
                 var field = Driver.FindElement(By.CssSelector(css));
                 field.Clear();
                 field.SendKeys(value);
-                return true;
+                // O teclado da WebView pode perder caracteres em uma abertura a frio.
+                // Confira o campo antes de enviar o formulário, sem registrar seu conteúdo.
+                return field.GetDomProperty("value") == value;
             }
             catch (ElementNotInteractableException) { return false; }
             catch (NoSuchElementException) { return false; }

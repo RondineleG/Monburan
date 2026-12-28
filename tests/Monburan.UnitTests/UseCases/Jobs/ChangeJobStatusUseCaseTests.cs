@@ -69,10 +69,12 @@ public class ChangeJobStatusUseCaseTests
         job.UpdatedBy.Should().Be(_advertiserId.ToString());
     }
 
-    [Fact]
-    public async Task Reactivate_ExpiredJobWithPastDate_IsRejected()
+    [Theory]
+    [InlineData(-2)]
+    [InlineData(0)]
+    public async Task Reactivate_ExpiredJobWithPastDate_IsRejected(int days)
     {
-        var job = Arrange(EJobStatus.Expired, DateTime.UtcNow.AddDays(-2));
+        var job = Arrange(EJobStatus.Expired, DateTime.UtcNow.Date.AddDays(days));
 
         var result = await _useCase.ExecuteAsync(new ChangeJobStatusRequest(job.Id.Value, _advertiserId, EJobStatus.Active));
 

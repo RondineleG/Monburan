@@ -5,7 +5,7 @@ namespace Monburan.Core.UseCases.Admin;
 
 internal static class AdminJobMapper
 {
-    public static AdminJobResponse ToResponse(Job job, DateTime today) => new()
+    public static AdminJobResponse ToResponse(Job job, DateTime now) => new()
     {
         Id = job.Id.Value,
         Title = job.Title,
@@ -17,7 +17,7 @@ internal static class AdminJobMapper
         State = job.Location?.State,
         IsRemote = job.Location?.IsRemote ?? false,
         ExpirationDate = job.ExpirationDate,
-        IsPastExpiration = job.ExpirationDate.Date < today,
+        IsPastExpiration = job.ExpirationDate <= now,
         Views = job.Counters?.Views ?? 0,
         Applications = job.Counters?.Applications ?? 0,
         CreatedAt = job.CreatedAt,

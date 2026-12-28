@@ -155,10 +155,12 @@ public class AdminChangeJobStatusUseCaseTests
         _notifications.Created.Last().Message.Should().Contain("Em investigação");
     }
 
-    [Fact]
-    public async Task Activate_AnExpiredJob_NeedsANewValidity()
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(0)]
+    public async Task Activate_AnExpiredJob_NeedsANewValidity(int days)
     {
-        var job = NewJob(EJobStatus.Expired, daysToExpire: -3);
+        var job = NewJob(EJobStatus.Expired, daysToExpire: days);
 
         (await UseCase().ExecuteAsync(Request(job, EJobStatus.Active))).Message.Should().Contain("validade da vaga já passou");
         (await UseCase().ExecuteAsync(Request(job, EJobStatus.Active, renew: Now.UtcDateTime.AddDays(-1)))).Status.Should().Be(EResultStatus.DomainError);

@@ -7,21 +7,29 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-BASE parcial. [#139 integrado](https://github.com/RondineleG/Monburan/pull/139#issuecomment-8136503618) e [atribuição M03](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8137174030). |
-| Último SHA de código | `d4af24fcd56739e9ff7fee68f64fb9fd83a8e9ae` sobre `2f3da05115819bb19e149681e786188bfde6efa8` |
-| Branch | `feat/m03-importacao-privada` → `dev` |
+| Fase atual | MO-BASE · M01 a M07 homologados em laboratório. [#140 integrado](https://github.com/RondineleG/Monburan/pull/140) e [atribuição de homologação](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8145131977). |
+| Último SHA de código | `a34a085fe52525f2a6d080459f5ebcba56e0fb3d` sobre `09256c092547fbfcb0ee73ee852753ffa961cb10` |
+| Branch | `test/mo-base-jornadas` → `dev` |
 | Provider | Bancada local Windows · 28/12/2026 UTC |
-| Próxima ação | Conferir [smoke e checkpoint](https://github.com/RondineleG/Gambs.Plan/issues/10). Homologar confiança do extrator, matching, candidatura e contrato web/mobile na base integrada. |
-| Bloqueios | CI anterior impedido por faturamento. Exceção local autorizada somente com evidência. O vínculo consentido continua dependente de [#129](https://github.com/RondineleG/Monburan/issues/129). |
+| Próxima ação | [Aceite e checkpoint](https://github.com/RondineleG/Gambs.Plan/issues/10) vinculam o SHA integrado ao smoke. Consultar a fila antes de atribuir MO-GA, HI-MO ou MO-MIGRAR. |
+| Bloqueios | Os 18 checks remotos dos PRs #141 a #143 pararam por faturamento. Exceção local limitada à homologação. O vínculo consentido depende da [#129](https://github.com/RondineleG/Monburan/issues/129). Produção permanece bloqueada. |
 
-## M03 · Importação privada e decisão humana
+## MO-BASE · [Matriz, reprodução e reversão](../MO-BASE.md)
+
+- [x] **G2** · Release com Android sem erros nem avisos. 1.513 unitários, 316 de API, 94 de integração, 102 E2E Chromium, um E2E com modelo real e uma jornada HTTP de candidatura. 24 casos distintos de interface Android aprovados. A primeira rodada completa passou em 22 de 24. A repetição de busca e candidatura no APK corrigido passou em 5 de 5, incluindo os dois cenários interrompidos.
+- [x] **Dependências** · Os commits dos PRs #141 (`8cd96bf`), #142 (`e5c8b42`) e #143 (`32c5155`) entram na mesma árvore de homologação, preservando a autoria. A árvore combinada em `417a410` usa as 14 atualizações do grupo NuGet, Microsoft.Bcl.Cryptography e Microsoft.EntityFrameworkCore.Tools 11.0.1. O pacote de testes tentava instalar arquivos em `.agents` e falhava com MSB4086 em cópia sem metadados Git. A opção `FluentAssertionsSkill=false` evita essa escrita.
+- [x] **G3 e G4** · O EF confirmou ausência de mudanças pendentes. Sem alteração de contrato público. Cliente anterior validado contra a API. Currículo privado, isolamento de empresas e origem preservados. Dez projetos sem vulnerabilidade NuGet conhecida na auditoria transitiva. Actionlint, testes dos scripts e busca de segredos passaram.
+- [x] **G5** · Qwen3-VL-2B local leu dados presentes só na imagem. Uma inferência para duas solicitações. Sem publicação antes da revisão. Em outra vaga, ranking explicável, reenvio idempotente, currículo original, transição inválida e bloqueio após encerramento. O PostgreSQL serializa inscrição e encerramento. A resposta e a revisão usam o estado relido após a atualização.
+- [x] **G6** · Health local, flags de laboratório e reversão por PR. **G7**, SHA de merge e smoke ficam no PR e na [Issue #10](https://github.com/RondineleG/Gambs.Plan/issues/10). Sem promoção para produção, migração ou aceite de integração entre produtos.
+
+## Histórico do #140 · Importação privada e decisão humana
 
 - [x] **G2** · `dotnet build Monburan.sln -c Release --no-restore -warnaserror` sem erros ou avisos. Em Release, `dotnet test --no-build --no-restore` por projeto. 1.509 unitários, 316 de API, 89 de integração e 102 E2E Chromium. Total de 2.016, sem falhas ou saltos. A compilação inclui Android. A suíte de interface em aparelho não está nessa contagem.
 - [x] **G3** · [Decisão #127](https://github.com/RondineleG/Monburan/issues/127#issuecomment-8137109893) e [rotas, campos e limites](../M03.md). A migração PostgreSQL adiciona três tabelas e índices. EF sem mudanças pendentes. O POST de revisão continua aceitando apenas `version` e `decision`.
 - [x] **G4** · Acesso por titular, bloqueio de autorrevisão, revogação do papel com token ativo, filtro por grupo, limites de bytes e pixels, validação de tipo e digest. A auditoria NuGet direta e transitiva não encontrou pacotes vulneráveis nos dez projetos avaliados.
 - [x] **G5** · `SubmissionImportApiTests` e `SubmissionImportPostgresTests`. Quatro importações e quatro decisões concorrentes preservam o recibo, uma vaga e uma auditoria. Cobertos versão obsoleta, mudança de conteúdo, digest repetido, expiração, limpeza, falha de leitura e retomada. No ensaio adicional com PostgreSQL descartável e Chromium, o remetente recebeu 403 e o moderador leu a imagem sem cache. A aprovação pela página mudou a versão de 0 para 2 e vinculou a vaga. A imagem não foi entregue a anônimo.
-- [~] **G6 e G7** · Health local e desativação por flag. [Procedimento de reversão](../M03.md) preserva evidências. Parecer sobre o SHA da entrega no PR e smoke pós-merge na fila. Sem restauração de ambiente real nem promoção para produção.
-- [~] O envio exige revisão mesmo sem análise automática. Na página, o moderador pode acionar o extrator existente. A bancada não usou provedor de IA real, dados reais ou ATS para vagas externas. A validação de baixa confiança com provedor e o aceite integral de MO-BASE continuam pendentes.
+- [x] **G6 e G7** · [Entrega #140](https://github.com/RondineleG/Monburan/pull/140). Health local e desativação por flag. [Procedimento de reversão](../M03.md) preserva evidências. Parecer sobre o SHA da entrega no PR e smoke pós-merge na fila. Sem restauração de ambiente real nem promoção para produção.
+- [x] A etapa seguinte exercitou o extrator multimodal local, a incerteza e a publicação manual. Ver [matriz](../MO-BASE.md).
 
 ## Projeção do país para HiMarshall
 
@@ -53,11 +61,11 @@
 - A proteção de dev exige `build-and-test`, `security-scan` e `e2e`. O workflow agora executa o navegador nos PRs para dev e main. A busca de segredos só mostra os nomes de arquivos e falha em erros do Git.
 - Validação local de Release em PostgreSQL 16 descartável. Passaram 1.358 testes unitários, 291 de API, 83 de integração e 102 em Chromium, sem falha ou salto. O ajuste posterior de dependências ficou restrito ao projeto Android. Auditoria transitiva dos dez projetos sem alerta conhecido. Actionlint, busca de segredos, testes de scripts e verificação de canais externos passaram.
 - `dotnet build Monburan.sln -m:2 --no-restore -c Release` com zero erros e avisos, incluindo o Android. Validação local com SDK 11.0.101 e alvos .NET 10. Sem publicação ou ensaio em aparelho físico.
-- O aceite completo de MO-BASE exige cobertura de imagem, matching e candidatura. Sem promoção para produção. Em caso de regressão, desativar a flag e reverter o PR preservando os registros existentes.
+- A homologação posterior está na matriz MO-BASE. Sem promoção para produção. Em caso de regressão, desativar a flag e reverter o PR preservando os registros existentes.
 
 ## Backlog do programa (DAG `produtos/monburan`)
 
-- [~] **MO-BASE** — vaga por imagem, revisão, matching, candidatura e contrato web/mobile (deps: ADR-ESCOPO). Aceite: baixa confiança ou vaga encerrada bloqueia avanço
+- [x] **MO-BASE** — vaga por imagem, revisão, matching, candidatura e contrato web/mobile (deps: ADR-ESCOPO). Aceite: baixa confiança ou vaga encerrada bloqueia avanço
 - [ ] **MO-MIGRAR** — dry-run de dados e arquivos Recruiva com mapa de IDs e versão (deps: MO-BASE, CONTRATOS; repo `Recruiva`)
 - [ ] **HI-MO** — consulta de vagas com vínculo e consentimento revogável (deps: HI-BASE, MO-BASE, CONTRATOS) — compartilhada com HiMarshall
 - [ ] **MO-GA** — adapter de extração multimodal por configuração (deps: MO-BASE, GA-MIN)

@@ -25,14 +25,37 @@ public class ApplicationRepository : IApplicationRepository
         if (existing is not null)
             return DuplicateResult(existing, entity);
 
+        // A moderação pode encerrar a vaga após a leitura pelo caso de uso.
+        // O bloqueio compartilhado permite inscrições paralelas e serializa o encerramento.
+        await using var transaction = context.Database.IsNpgsql()
+            ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (transaction is not null)
+        {
+            var open = await context.Database.SqlQuery<int>($"""
+                SELECT 1 FROM "Jobs"
+                WHERE "Id" = {entity.JobId.Value} AND NOT "IsDeleted"
+                  AND "Status" = 'Active' AND "PublicationType" = 'Direct'
+                  AND "ExpirationDate" > clock_timestamp()
+                FOR SHARE
+                """).ToListAsync(cancellationToken);
+            if (open.Count == 0)
+            {
+                existing = await FindCurrentAsync(context, entity.CandidateId, entity.JobId, cancellationToken);
+                return existing is null ? RequestResult<Application>.WithConflict("Vaga não está mais ativa.")
+                    : DuplicateResult(existing, entity);
+            }
+        }
+
         try
         {
             context.Applications.Add(entity);
             await context.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return RequestResult<Application>.Success(entity);
         }
         catch (DbUpdateException)
         {
+            if (transaction is not null) await transaction.RollbackAsync(cancellationToken);
             context.Entry(entity).State = EntityState.Detached;
             existing = await FindCurrentAsync(context, entity.CandidateId, entity.JobId, cancellationToken);
             if (existing is not null)

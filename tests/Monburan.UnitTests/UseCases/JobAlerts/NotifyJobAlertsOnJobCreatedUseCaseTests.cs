@@ -109,6 +109,19 @@ public class NotifyJobAlertsOnJobCreatedUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_AfterDeadlineToday_DoesNotNotify()
+    {
+        var job = JobOf();
+        job.ExpirationDate = DateTime.UtcNow.Date;
+
+        var result = await _useCase.ExecuteAsync(new NotifyJobAlertsOnJobCreatedRequest(job));
+
+        result.Data.Should().Be(0);
+        await _alerts.DidNotReceiveWithAnyArgs().ListActiveAsync();
+        await _notifications.DidNotReceiveWithAnyArgs().CreateAsync(default!);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WhenTheJobIsNotActive_DoesNotEvenListTheAlerts()
     {
         var result = await _useCase.ExecuteAsync(new NotifyJobAlertsOnJobCreatedRequest(JobOf(EJobStatus.Paused)));

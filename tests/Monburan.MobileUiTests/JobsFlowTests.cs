@@ -11,7 +11,7 @@ public class JobsFlowTests
         app.LogIn(email, TestApi.Password);
         app.WaitForText("h1.page-title", "Continue sua jornada");
 
-        app.TapText(".bottom-nav__link", "Vagas");
+        app.GoTo("Vagas");
         app.WaitForText("h1.page-title", "Oportunidades");
         var firstTitle = app.WaitFor("article.job-card .card-title").Text;
         Assert.False(string.IsNullOrWhiteSpace(firstTitle));
@@ -31,7 +31,7 @@ public class JobsFlowTests
         app.LogIn(email, TestApi.Password);
         app.WaitForText("h1.page-title", "Continue sua jornada");
 
-        app.TapText(".bottom-nav__link", "Vagas");
+        app.GoTo("Vagas");
         app.WaitForText("h1.page-title", "Oportunidades");
         app.Type("input[type=search]", "zzzz-nenhuma-vaga-com-este-nome");
         app.TapText("form[role=search] button", "Buscar");
