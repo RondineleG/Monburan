@@ -204,7 +204,7 @@ public static class IntegrationEndpoints
                     ApplicationUrl = projected.ApplyUrl,
                     job.City,
                     job.State,
-                    job.Country,
+                    Country = job.Country.TrimEnd(),
                     job.IsRemote,
                     job.CreatedAt
                 });
