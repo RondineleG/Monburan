@@ -205,7 +205,7 @@ public sealed class IntegrationTokensApiTests : IClassFixture<MonburanApiFactory
             var premium = await db.SubscriptionPlans.FirstAsync(row => row.Audience == EPlanAudience.Candidate && row.HasInternationalJobs);
             db.Subscriptions.RemoveRange(db.Subscriptions.Where(row => row.CandidateId == candidate.Id));
             db.Subscriptions.Add(new Subscription { CandidateId = candidate.Id, PlanId = premium.Id, Status = ESubscriptionStatus.Active });
-            db.Jobs.AddRange(FeedJob("ES", "internacional", 5), FeedJob("BR", "nacional", 5), FeedJob("PT", "expirada", -1));
+            db.Jobs.AddRange(FeedJob("ES   ", "internacional", 5), FeedJob("BR", "nacional", 5), FeedJob("PT", "expirada", -1));
             await db.SaveChangesAsync();
 
             using var disabled = await SendBearerAsync(HttpMethod.Get, path, token);
