@@ -117,7 +117,7 @@ public sealed partial class OpenAiProtocol : IAiProtocol
 
             return new AiCompletion(content, model, promptTokens, completionTokens);
         }
-        catch (JsonException exception)
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
         {
             throw new AiClientException(AiFailureKind.InvalidResponse, "A resposta do provedor não é um JSON válido.", exception);
         }

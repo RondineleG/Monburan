@@ -13,7 +13,6 @@ namespace Monburan.Web.Services;
 internal static class AiHttp
 {
     public const string ClientName = "ai";
-    private const int LoggedErrorLength = 300;
 
     public static async Task<(string Body, long ElapsedMilliseconds)> SendAsync(
         HttpClient http,
@@ -56,8 +55,8 @@ internal static class AiHttp
         if ((int)status is < 200 or > 299)
         {
             logger.LogWarning(
-                "IA: {Provider} ({Host}) respondeu {Status} em {Elapsed} ms: {Detail}",
-                provider.Name, host, (int)status, stopwatch.ElapsedMilliseconds, Excerpt(body));
+                "IA: {Provider} ({Host}) respondeu {Status} em {Elapsed} ms",
+                provider.Name, host, (int)status, stopwatch.ElapsedMilliseconds);
 
             throw new AiClientException(KindFor(status), $"O provedor de IA respondeu {(int)status}.");
         }
@@ -88,10 +87,4 @@ internal static class AiHttp
         HttpStatusCode.RequestTimeout or HttpStatusCode.GatewayTimeout => AiFailureKind.Timeout,
         _ => AiFailureKind.ProviderError
     };
-
-    private static string Excerpt(string body)
-    {
-        var flat = string.Join(' ', body.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-        return flat.Length <= LoggedErrorLength ? flat : flat[..LoggedErrorLength] + "…";
-    }
 }

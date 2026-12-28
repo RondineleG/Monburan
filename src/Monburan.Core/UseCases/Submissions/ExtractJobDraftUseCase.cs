@@ -16,13 +16,16 @@ using Monburan.Core.ValueObjects;
 namespace Monburan.Core.UseCases.Submissions;
 
 /// <summary>
-/// Gera um rascunho dos campos da vaga a partir das imagens da sugestão, usando o provedor de IA padrão. O rascunho
+/// Gera um rascunho dos campos da vaga a partir das imagens da sugestão, usando o perfil selecionado. O rascunho
 /// fica guardado na sugestão para o moderador conferir; nada é publicado. O mesmo conjunto de imagens não é enviado
 /// de novo enquanto o rascunho estiver válido.
 /// </summary>
 public sealed class ExtractJobDraftUseCase : IUseCase<ExtractJobDraftRequest, AiJobDraft>
 {
     public const string DraftProvenanceFeature = "proveniencia-rascunho-vaga";
+
+    public const string GatewayFeature = "gateway-rascunho-vaga";
+    public const string GatewayProvider = "AiGateway / monburan-vision";
 
     private const string Instructions =
         "Você extrai dados de uma imagem de divulgação de vaga de emprego. Responda somente com um objeto JSON. " +
@@ -36,6 +39,7 @@ public sealed class ExtractJobDraftUseCase : IUseCase<ExtractJobDraftRequest, Ai
     private readonly IJobSubmissionRepository _submissions;
     private readonly IEvidenceStorage _evidence;
     private readonly IAiTextClient _ai;
+    private readonly IJobDraftGateway _gateway;
     private readonly IAiUsageLimiter _limiter;
     private readonly ILogger<ExtractJobDraftUseCase> _logger;
 
@@ -44,14 +48,19 @@ public sealed class ExtractJobDraftUseCase : IUseCase<ExtractJobDraftRequest, Ai
         IEvidenceStorage evidence,
         IAiTextClient ai,
         IAiUsageLimiter limiter,
-        ILogger<ExtractJobDraftUseCase> logger)
+        ILogger<ExtractJobDraftUseCase> logger,
+        IJobDraftGateway gateway)
     {
         _submissions = submissions;
         _evidence = evidence;
         _ai = ai;
         _limiter = limiter;
         _logger = logger;
+        _gateway = gateway;
     }
+
+    public async Task<bool> IsConfiguredAsync(CancellationToken cancellationToken = default) =>
+        await _gateway.IsEnabledAsync(cancellationToken) ? _gateway.IsConfigured : _ai.IsConfigured;
 
     public async Task<RequestResult<AiJobDraft>> ExecuteAsync(ExtractJobDraftRequest request, CancellationToken cancellationToken = default)
     {
@@ -71,7 +80,8 @@ public sealed class ExtractJobDraftUseCase : IUseCase<ExtractJobDraftRequest, Ai
                 return RequestResult<AiJobDraft>.Success(cached);
         }
 
-        if (!_ai.IsConfigured)
+        var useGateway = await _gateway.IsEnabledAsync(cancellationToken);
+        if (!(useGateway ? _gateway.IsConfigured : _ai.IsConfigured))
             return RequestResult<AiJobDraft>.WithDomainError("A IA não está ativa neste ambiente. Preencha o rascunho manualmente.");
 
         if (!_limiter.TryAcquire($"submission-ai:{submission.Id.Value}", out var retryAfter))
@@ -99,11 +109,14 @@ public sealed class ExtractJobDraftUseCase : IUseCase<ExtractJobDraftRequest, Ai
         AiCompletion completion;
         try
         {
-            completion = await _ai.CompleteAsync(new AiCompletionRequest(messages, JsonObject: true), cancellationToken);
+            var prompt = new AiCompletionRequest(messages, JsonObject: true);
+            completion = useGateway
+                ? await _gateway.CompleteAsync(prompt, cancellationToken)
+                : await _ai.CompleteAsync(prompt, cancellationToken);
         }
         catch (AiClientException ex)
         {
-            _logger.LogWarning(ex, "Falha da IA ao gerar rascunho de vaga ({Kind})", ex.Kind);
+            _logger.LogWarning("Falha da IA ao gerar rascunho de vaga ({Kind})", ex.Kind);
             return RequestResult<AiJobDraft>.WithDomainError(ex.Kind == AiFailureKind.VisionNotSupported
                 ? "O provedor de IA padrão não aceita imagens. Peça ao administrador para marcá-lo como multimodal."
                 : "Não foi possível gerar o rascunho agora. Preencha manualmente.");
@@ -115,7 +128,7 @@ public sealed class ExtractJobDraftUseCase : IUseCase<ExtractJobDraftRequest, Ai
 
         submission.AiDraftJson = JsonSerializer.Serialize(draft);
         submission.AiDraftEvidenceHash = fingerprint;
-        submission.AiDraftProvider = _ai.ProviderName;
+        submission.AiDraftProvider = useGateway ? GatewayProvider : _ai.ProviderName;
         submission.AiDraftAt = DateTime.UtcNow;
 
         var saved = await _submissions.SaveAiDraftAsync(submission, cancellationToken);

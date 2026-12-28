@@ -29,6 +29,7 @@ public class ExtractJobDraftUseCaseTests
     private readonly IJobSubmissionRepository _submissions = Substitute.For<IJobSubmissionRepository>();
     private readonly IEvidenceStorage _evidence = Substitute.For<IEvidenceStorage>();
     private readonly IAiTextClient _ai = Substitute.For<IAiTextClient>();
+    private readonly IJobDraftGateway _gateway = Substitute.For<IJobDraftGateway>();
     private readonly IAiUsageLimiter _limiter = Substitute.For<IAiUsageLimiter>();
     private readonly JobSubmission _submission;
     private readonly ExtractJobDraftUseCase _useCase;
@@ -52,7 +53,7 @@ public class ExtractJobDraftUseCaseTests
             return true;
         });
 
-        _useCase = new ExtractJobDraftUseCase(_submissions, _evidence, _ai, _limiter, Substitute.For<ILogger<ExtractJobDraftUseCase>>());
+        _useCase = new ExtractJobDraftUseCase(_submissions, _evidence, _ai, _limiter, Substitute.For<ILogger<ExtractJobDraftUseCase>>(), _gateway);
     }
 
     [Fact]
@@ -188,6 +189,54 @@ public class ExtractJobDraftUseCaseTests
 
         result.Status.Should().Be(EResultStatus.DomainError);
         await _ai.DidNotReceive().CompleteAsync(Arg.Any<AiCompletionRequest>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GatewayUsesOnlyEvidenceAndReusesTheDraftAcrossFlagChanges()
+    {
+        _ai.IsConfigured.Returns(false);
+        _gateway.IsEnabledAsync(default).Returns(true);
+        _gateway.IsConfigured.Returns(true);
+        _gateway.CompleteAsync(Arg.Any<AiCompletionRequest>(), default)
+            .Returns(new AiCompletion(GoodJson, "modelo", 100, 30));
+
+        (await _useCase.IsConfiguredAsync()).Should().BeTrue();
+        var request = new ExtractJobDraftRequest(_submission.Id.Value);
+        (await _useCase.ExecuteAsync(request)).Status.Should().Be(EResultStatus.Success);
+        _gateway.IsEnabledAsync(default).Returns(false);
+        (await _useCase.ExecuteAsync(request)).Status.Should().Be(EResultStatus.Success);
+
+        await _gateway.Received(1).CompleteAsync(Arg.Is<AiCompletionRequest>(r =>
+            r.JsonObject && r.Messages.Count == 2 && r.Messages.Last().Images!.Count == 2
+            && !r.Messages.Any(m => m.Content.Contains("chave-") || m.Content.Contains("Eletricista")
+                || m.Content.Contains(_submission.Id.Value.ToString()))), default);
+        _submission.AiDraftProvider.Should().Be(ExtractJobDraftUseCase.GatewayProvider);
+        _submission.Status.Should().Be(ESubmissionStatus.Pending);
+        await _ai.DidNotReceiveWithAnyArgs().CompleteAsync(default!, default(CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(AiFailureKind.Timeout)]
+    [InlineData(AiFailureKind.Unauthorized)]
+    [InlineData(AiFailureKind.RateLimited)]
+    [InlineData(AiFailureKind.ProviderError)]
+    [InlineData(AiFailureKind.NotConfigured)]
+    public async Task GatewayNeverForwardsFailedRequestsToTheDefaultProvider(AiFailureKind failure)
+    {
+        (await _useCase.IsConfiguredAsync()).Should().BeTrue();
+        _gateway.IsEnabledAsync(default).Returns(true);
+        _gateway.IsConfigured.Returns(failure != AiFailureKind.NotConfigured);
+        _gateway.CompleteAsync(Arg.Any<AiCompletionRequest>(), default)
+            .Returns<AiCompletion>(_ => throw new AiClientException(failure, "segredo"));
+
+        var result = await _useCase.ExecuteAsync(new ExtractJobDraftRequest(_submission.Id.Value));
+
+        result.Status.Should().Be(EResultStatus.DomainError);
+        result.Message.Should().NotContain("segredo");
+        _submission.AiDraftJson.Should().BeNull();
+        await _ai.DidNotReceiveWithAnyArgs().CompleteAsync(default!, default(CancellationToken));
+        if (failure == AiFailureKind.NotConfigured)
+            await _evidence.DidNotReceiveWithAnyArgs().ReadAsync(default!, default);
     }
 
     private static JobSubmission Submission(params string[] hashes)

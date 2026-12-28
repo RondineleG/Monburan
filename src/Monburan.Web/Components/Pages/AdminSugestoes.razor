@@ -21,7 +21,6 @@
 @inject AuthenticationStateProvider AuthenticationState
 @inject ILogger<AdminSugestoes> Logger
 @inject ExtractJobDraftUseCase ExtractDraft
-@inject IAiTextClient AiText
 
 <PageTitle>Sugestões de vaga - Moderação - Monburan</PageTitle>
 
@@ -258,7 +257,7 @@
                             <p class="alert alert-danger" role="alert">@decisionError</p>
                         }
 
-                        @if (AiText.IsConfigured && decision == ESubmissionDecision.Approve)
+                        @if (canGenerateDraft && decision == ESubmissionDecision.Approve)
                         {
                             <p class="small mb-2">O rascunho da IA só preenche campos. Confira cada um antes de aprovar.</p>
                             <button type="button" class="btn btn-outline-secondary mb-3" @onclick="GenerateDraftAsync" disabled="@drafting" data-testid="admin-submission-ai-draft">@(drafting ? "Gerando rascunho…" : "Gerar rascunho com IA")</button>
@@ -294,6 +293,7 @@
     private bool messageIsError;
     private bool loading = true;
     private bool deciding;
+    private bool canGenerateDraft;
     private AiJobDraft? currentDraft;
     private List<DraftFieldReview> uncertainDraftFields = [];
 
@@ -301,6 +301,7 @@
     {
         var state = await AuthenticationState.GetAuthenticationStateAsync();
         actor = state.User.ToAdminActor();
+        canGenerateDraft = await ExtractDraft.IsConfiguredAsync();
         await LoadQueueAsync();
         loading = false;
     }

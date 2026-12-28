@@ -12,7 +12,8 @@ public sealed class SubmissionVisionTests(PlaywrightFixture fixture) : E2ETestBa
     {
         public LocalVisionFactAttribute()
         {
-            if (Environment.GetEnvironmentVariable("MO_BASE_VISION") != "1")
+            if (Environment.GetEnvironmentVariable("MO_BASE_VISION") != "1"
+                && Environment.GetEnvironmentVariable("MO_GA_VISION") != "1")
                 Skip = "Exige banco descartável e provedor multimodal local configurado.";
         }
     }
@@ -81,6 +82,10 @@ public sealed class SubmissionVisionTests(PlaywrightFixture fixture) : E2ETestBa
         await Assertions.Expect(provenance).Not.ToContainTextAsync("Não registrado");
         await Assertions.Expect(Page.Locator("#empresa")).ToHaveValueAsync(
             new System.Text.RegularExpressions.Regex("Orion Azul", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        if (Environment.GetEnvironmentVariable("MO_GA_VISION") == "1")
+            await Assertions.Expect(provenance).ToContainTextAsync("AiGateway / monburan-vision");
+        else if (Environment.GetEnvironmentVariable("MO_GA_VISION") == "0")
+            await Assertions.Expect(provenance).Not.ToContainTextAsync("AiGateway / monburan-vision");
         var stamp = await provenance.InnerTextAsync();
         await generate.ClickAsync();
         await Assertions.Expect(generate).ToBeEnabledAsync();

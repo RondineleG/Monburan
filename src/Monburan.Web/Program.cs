@@ -493,6 +493,7 @@ builder.Services.AddScoped<SubmitJobSuggestionUseCase>();
 builder.Services.AddScoped<ModerateJobSubmissionUseCase>();
 builder.Services.AddScoped<SubmissionImportService>();
 builder.Services.AddScoped<SubmissionModeratorAccess>();
+builder.Services.AddScoped<IJobDraftGateway, JobDraftGateway>();
 builder.Services.AddScoped<ExtractJobDraftUseCase>();
 builder.Services.AddScoped<ImportCollectedJobSuggestionsUseCase>();
 builder.Services.AddScoped<LocalAdCampaignService>();
