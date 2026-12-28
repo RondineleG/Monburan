@@ -22,8 +22,10 @@ public class ApplyFlowTests
         app.Tap("article.job-card a.job-card__link");
         app.WaitForText("h1", jobTitle);
 
-        app.TapText("button", "Candidatar-se");
-        app.WaitForText("h1.page-title", "Candidatar-se");
+        // O título pode ser um identificador comprido, sem espaços. A ação deve caber na tela.
+        Assert.True(app.Driver.ExecuteScript(
+            "return document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1") is true);
+        app.TapUntilShown("button", "Candidatar-se", "h1.page-title", "Candidatar-se");
         app.Type("#apply-notes", "Candidatura enviada pelo teste de tela.");
         app.TapText("form button[type=submit]", "Confirmar candidatura");
 

@@ -116,6 +116,21 @@ public sealed class AppSession : IDisposable
 
     private void EnterWebView(TimeSpan? timeout = null)
     {
+        // No Android 14 o socket de depuração pode aparecer durante a primeira renderização.
+        // Espere conteúdo acessível na janela nativa antes de conectar o ChromeDriver.
+        if (Driver.Context == "NATIVE_APP")
+        {
+            try
+            {
+                Wait(TimeSpan.FromSeconds(8)).Until(_ =>
+                    Driver.FindElements(By.XPath("//android.webkit.WebView//*")).Count > 0);
+            }
+            catch (WebDriverTimeoutException)
+            {
+                // Algumas WebViews não expõem os filhos ao UiAutomator. A verificação do DOM ainda é obrigatória.
+            }
+        }
+
         // Repete até a WebView aceitar o contexto e responder: logo após abrir o app ela ainda pode estar sem DevTools
         Wait(timeout).Until(_ =>
         {

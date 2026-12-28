@@ -208,7 +208,7 @@ html, body {
 
 ::selection { background: var(--gold-l); color: var(--selection-ink); }
 
-h1, h2, h3, h4 { margin: 0 0 var(--s-3); color: var(--tx); font-family: var(--f-ui); line-height: var(--lh-snug); }
+h1, h2, h3, h4 { overflow-wrap: anywhere; margin: 0 0 var(--s-3); color: var(--tx); font-family: var(--f-ui); line-height: var(--lh-snug); }
 h1 { font-size: var(--fs-2xl); font-weight: var(--fw-bold); letter-spacing: -0.02em; line-height: var(--lh-tight); }
 h2 { font-size: var(--fs-xl); font-weight: var(--fw-bold); letter-spacing: -0.01em; }
 h3 { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
