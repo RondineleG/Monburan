@@ -79,7 +79,7 @@ public class JobRepository : IJobRepository
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var jobs = await context.Jobs
             .Include(j => j.Advertiser)
-            .Where(j => !j.IsDeleted && j.Status == EJobStatus.Active)
+            .Where(j => !j.IsDeleted && j.Status == EJobStatus.Active && j.ExpirationDate > DateTime.UtcNow)
             .OrderByDescending(j => j.CreatedAt)
             .Skip((page - 1) * size)
             .Take(size)
@@ -156,7 +156,7 @@ public class JobRepository : IJobRepository
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var query = context.Jobs
             .Include(j => j.Advertiser)
-            .Where(j => !j.IsDeleted && j.Status == EJobStatus.Active);
+            .Where(j => !j.IsDeleted && j.Status == EJobStatus.Active && j.ExpirationDate > DateTime.UtcNow);
 
         var totalCount = await query.CountAsync(cancellationToken);
         var jobs = await query
@@ -398,7 +398,7 @@ public class JobRepository : IJobRepository
             .Include(job => job.Advertiser)
             .Where(job => !job.IsDeleted
                 && job.AdvertiserId == advertiserKey
-                && job.Status == EJobStatus.Active);
+                && job.Status == EJobStatus.Active && job.ExpirationDate > DateTime.UtcNow);
 
         var totalCount = await query.CountAsync(cancellationToken);
         var jobs = await query
@@ -452,7 +452,7 @@ public class JobRepository : IJobRepository
         }
         else
         {
-            query = query.Where(j => j.Status == EJobStatus.Active);
+            query = query.Where(j => j.Status == EJobStatus.Active && j.ExpirationDate > DateTime.UtcNow);
         }
 
         if (internationalOnly)
@@ -642,7 +642,7 @@ public class JobRepository : IJobRepository
         return context.Jobs
             .AsNoTracking()
             .Include(j => j.Advertiser)
-            .Where(j => !j.IsDeleted && j.Status == EJobStatus.Active && j.ExpirationDate >= now)
+            .Where(j => !j.IsDeleted && j.Status == EJobStatus.Active && j.ExpirationDate > now)
             .OrderByDescending(j => j.PublishedAt ?? j.CreatedAt);
     }
 
