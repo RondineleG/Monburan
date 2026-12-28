@@ -1,24 +1,77 @@
 {
+  "schemaVersion": "recruiva-export-v1",
+  "users": [
+    {
+      "sourceId": "user-1",
+      "email": "candidata@example.test",
+      "userName": "candidata@example.test",
+      "canMigrate": true
+    }
+  ],
   "tenantId": "default",
   "candidates": [
-    { "sourceId": "cand-1", "email": "candidata@example.test", "name": "Candidata Fixture", "canMigrate": true }
+    {
+      "sourceId": "cand-1",
+      "email": "candidata@example.test",
+      "name": "Candidata Fixture",
+      "canMigrate": true
+    }
   ],
   "advertisers": [
-    { "sourceId": "adv-1", "email": "empresa@example.test", "name": "Empresa Fixture", "canMigrate": true }
+    {
+      "sourceId": "adv-1",
+      "email": "empresa@example.test",
+      "name": "Empresa Fixture",
+      "canMigrate": true,
+      "logoUrl": "/uploads/logo.svg"
+    }
   ],
   "jobs": [
-    { "sourceId": "job-1", "advertiserSourceId": "adv-1", "title": "Vaga Fixture", "status": "Active" }
+    {
+      "sourceId": "job-1",
+      "advertiserSourceId": "adv-1",
+      "title": "Vaga Fixture",
+      "status": "Active",
+      "description": "Anúncio sintético",
+      "expirationDateUtc": "2027-01-01T00:00:00Z"
+    }
   ],
   "resumes": [
-    { "sourceId": "res-1", "candidateSourceId": "cand-1", "title": "Currículo Fixture" }
+    {
+      "sourceId": "res-1",
+      "candidateSourceId": "cand-1",
+      "title": "Currículo Fixture"
+    }
   ],
   "files": [
-    { "sourceId": "file-1", "ownerType": "candidate", "ownerSourceId": "cand-1", "contentHash": "0123456789abcdef", "sizeBytes": 128, "canMigrate": true }
+    {
+      "sourceId": "file-1",
+      "ownerType": "advertiser",
+      "ownerSourceId": "adv-1",
+      "contentHash": "a8a486fa43e7bac81a7fabd2cf94ba422caa725b6c736120ae6b3b6466aa4284",
+      "sizeBytes": 113,
+      "canMigrate": true,
+      "sourceUrl": "/uploads/logo.svg"
+    }
   ],
   "applications": [
-    { "sourceId": "app-1", "candidateSourceId": "cand-1", "jobSourceId": "job-1", "resumeSourceId": "res-1", "status": "Sent" }
+    {
+      "sourceId": "app-1",
+      "candidateSourceId": "cand-1",
+      "jobSourceId": "job-1",
+      "resumeSourceId": "res-1",
+      "status": "Sent",
+      "appliedAtUtc": "2026-01-01T00:00:00Z",
+      "version": 1
+    }
   ],
   "transitions": [
-    { "sourceId": "transition-1", "applicationSourceId": "app-1", "status": "Sent", "occurredAtUtc": "2026-01-01T00:00:00Z" }
+    {
+      "sourceId": "transition-1",
+      "applicationSourceId": "app-1",
+      "status": "Sent",
+      "occurredAtUtc": "2026-01-01T00:00:00Z",
+      "version": 1
+    }
   ]
 }
