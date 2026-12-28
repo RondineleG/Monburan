@@ -51,6 +51,14 @@ dotnet test tests/Monburan.MobileUiTests -c Release --no-build
 - O emulador x86_64 com WebView 113 registrou SIGSEGV intermitente na abertura. Uma pilha nativa apontou para `libart.so` e `HardwareRendererObserver.notifyDataAvailable`. A suíte recuperou a WebView ao relançar o app. A espera pela primeira tela acessível antes de anexar o ChromeDriver não eliminou todas as ocorrências. Essa bancada não certifica estabilidade de renderização em aparelhos físicos.
 - Os três PRs de atualização entraram na mesma árvore. O build de testes usa o opt-out de instalação auxiliar do FluentAssertions. A suíte de navegador exige o Chromium da versão instalada do Playwright. A repetição usou Playwright 1.66.1 e a revisão 1260 do Chromium. No Android, o teste compara o valor recebido pela WebView antes de enviar os formulários, inclusive no login.
 
+## Confirmação em 360 dp
+
+O [smoke integrado de #144](https://github.com/RondineleG/Monburan/pull/144#issuecomment-8147373720) reproduziu o bloqueio do link após enviar a candidatura. O aviso temporário repetia o estado de sucesso e interceptava o toque. A partir de `83d2439`, o aplicativo preserva a confirmação com `role="status"` e os avisos de erro. Para reproduzir, use 720 × 1280 a 320 dpi e rode o teste abaixo com o APK atualizado. O teste envia uma única candidatura, exige a confirmação sem sobreposição e encontra o título em “Minhas candidaturas”.
+
+```powershell
+dotnet test tests/Monburan.MobileUiTests -c Release --no-build --filter FullyQualifiedName~Apply_ToAnOpenJob
+```
+
 ## Alcance e reversão
 
 O ensaio de uma imagem comprova o fluxo de revisão. Precisão em um acervo representativo, aparelho físico, operação em produção, migração Recruiva, integração HiMarshall e adoção do gateway têm aceites próprios. Esta alteração não introduz migração de esquema. Em regressão, suspenda novas entradas pelas flags do piloto, preserve inscrições, evidências e revisões e reverta o PR na `dev`. Veja [retenção e retomada M03](M03.md). Consulte o SHA integrado, o smoke e a decisão na [fila do programa](https://github.com/RondineleG/Gambs.Plan/issues/10).
