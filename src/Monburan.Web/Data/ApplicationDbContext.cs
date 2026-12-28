@@ -27,6 +27,9 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
 
+
+    public DbSet<LocalAdCampaign> LocalAdCampaigns => Set<LocalAdCampaign>();
+
     public DbSet<AccessGroup> AccessGroups => Set<AccessGroup>();
 
     public DbSet<Advertiser> Advertisers => Set<Advertiser>();
@@ -38,6 +41,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<Candidate> Candidates => Set<Candidate>();
 
     public DbSet<CareerProfile> CareerProfiles => Set<CareerProfile>();
+
+    public DbSet<CandidateLanguage> CandidateLanguages => Set<CandidateLanguage>();
 
     public DbSet<Job> Jobs => Set<Job>();
 
@@ -54,6 +59,8 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<JobSubmissionHistory> JobSubmissionHistories => Set<JobSubmissionHistory>();
 
     public DbSet<ResumeShare> ResumeShares => Set<ResumeShare>();
+
+    public DbSet<ResumeVariant> ResumeVariants => Set<ResumeVariant>();
 
     public DbSet<Notification> Notifications => Set<Notification>();
 

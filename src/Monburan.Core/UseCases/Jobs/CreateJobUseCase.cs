@@ -13,6 +13,7 @@ using Monburan.Core.Requests;
 using Monburan.Core.UseCases.JobAlerts;
 using Monburan.Core.UseCases.Subscriptions;
 using Monburan.Core.ValueObjects;
+using Monburan.Core.Services;
 
 namespace Monburan.Core.UseCases.Jobs;
 
@@ -72,7 +73,7 @@ public class CreateJobUseCase : IUseCase<CreateJobRequest, JobResponse>
             {
                 City = request.City,
                 State = request.State,
-                Country = request.Country,
+                Country = request.Country?.Trim().ToUpperInvariant() ?? "BR",
                 Type = request.Type,
                 IsRemote = request.IsRemote,
                 ShowAddress = request.ShowAddress
@@ -82,14 +83,20 @@ public class CreateJobUseCase : IUseCase<CreateJobRequest, JobResponse>
                 Min = request.SalaryMin,
                 Max = request.SalaryMax,
                 Period = request.SalaryPeriod,
-                Currency = request.SalaryCurrency,
+                Currency = request.SalaryCurrency?.Trim().ToUpperInvariant() ?? "BRL",
                 Display = request.SalaryDisplay
             },
+            RemoteScope = request.RemoteScope,
+            EligibleCountries = request.EligibleCountries,
+            OffersRelocation = request.OffersRelocation,
+            SponsorsVisa = request.SponsorsVisa,
             Moderation = new ModerationInfo { Status = EModerationStatus.Pending },
             Boost = new JobBoost { IsActive = false },
             Highlight = new JobHighlight { IsActive = false },
             Counters = new JobCounters()
         };
+
+        InternationalJobRules.Normalize(job);
 
         if (request.SaveAsDraft && !await _featureFlags.IsEnabledAsync(DraftJobFeature, _currentPrincipal.User, cancellationToken))
             return RequestResult<JobResponse>.WithDomainError("O rascunho de vagas ainda não está liberado para esta conta.");

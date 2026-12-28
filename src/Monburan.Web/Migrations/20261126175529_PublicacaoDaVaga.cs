@@ -20,7 +20,7 @@ namespace Monburan.Web.Migrations
             migrationBuilder.Sql("""
                 UPDATE "Jobs"
                 SET "PublishedAt" = "CreatedAt"
-                WHERE "Status" <> 'Draft'
+                WHERE "Status" <> 'Draft';
                 """);
         }
 

@@ -20,7 +20,7 @@ namespace Monburan.Web.Endpoints;
 /// </summary>
 public static class IntegrationEndpoints
 {
-    private const string Feature = "integracao-himarshall";
+    internal const string Feature = "integracao-himarshall";
     private const string InternationalFeedFeature = "integracao-himarshall-feed-internacional";
     private const string InternationalJobsFeature = "vagas-internacionais";
 
@@ -99,7 +99,7 @@ public static class IntegrationEndpoints
 
         group.MapGet("/readiness-summary", async (
             HttpContext http, ApplicationDbContext context, IntegrationTokenService tokens,
-            IFeatureFlags flags, ISubscriptionRepository subscriptions, TimeProvider timeProvider,
+            IFeatureFlags flags, IIntegrationReadinessService readiness,
             CancellationToken cancellationToken) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -109,31 +109,12 @@ public static class IntegrationEndpoints
             if (!IntegrationTokenService.GrantedScopes(token!).Contains(IntegrationTokenService.ReadinessScope))
                 return IntegrationProblem(StatusCodes.Status403Forbidden, "scope_missing");
 
-            var candidateId = candidate!.Id;
-            var subscription = await subscriptions.GetActiveByCandidateIdAsync(candidateId, cancellationToken);
-            var profile = await context.CareerProfiles.AsNoTracking()
-                .SingleOrDefaultAsync(row => row.CandidateId == candidateId && !row.IsDeleted, cancellationToken);
-            var resumeCount = await context.Resumes.CountAsync(
-                row => row.CandidateId == candidateId && !row.IsDeleted, cancellationToken);
+            var summary = await readiness.BuildSummaryAsync(candidate!.Id.Value, cancellationToken);
+            if (summary is null)
+                return IntegrationProblem(StatusCodes.Status401Unauthorized, "token_invalid");
 
             await tokens.MarkUsedAsync(token!, cancellationToken);
-            return Results.Ok(new
-            {
-                CandidateId = candidateId.Value,
-                candidate.Name,
-                candidate.Email,
-                ActivePlan = subscription.Data?.Plan?.Name ?? "Free",
-                HasInternationalJobs = subscription.Data?.Plan?.HasInternationalJobs == true,
-                DesiredRole = profile?.DesiredRole,
-                Category = profile?.Category,
-                City = profile?.City,
-                State = profile?.State,
-                Mode = profile?.Mode,
-                ContractType = profile?.ContractType?.ToString(),
-                MinimumSalary = profile?.MinimumSalary,
-                ResumeCount = resumeCount,
-                GeneratedAt = timeProvider.GetUtcNow().UtcDateTime
-            });
+            return Results.Ok(summary);
         }).AllowAnonymous();
 
         group.MapGet("/jobs", async (

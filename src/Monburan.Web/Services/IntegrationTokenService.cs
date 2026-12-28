@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 using Monburan.Core.Entities;
 using Monburan.Core.ValueObjects;
-using Monburan.Web.Data;
+using Monburan.Core.Interfaces.Repositories;
+using Monburan.Core.Enums;
 
 namespace Monburan.Web.Services;
 
@@ -12,17 +13,17 @@ namespace Monburan.Web.Services;
 /// Emissão, listagem, revogação e validação de tokens opacos de integração. O segredo só existe
 /// na resposta da criação/em memória; no banco fica exclusivamente o hash SHA-256.
 /// </summary>
-public sealed class IntegrationTokenService(ApplicationDbContext context, TimeProvider timeProvider)
+public sealed class IntegrationTokenService(IIntegrationTokenRepository repository, TimeProvider timeProvider)
 {
     public const string JobsScope = "jobs:read";
     public const string ReadinessScope = "readiness:read";
     private static readonly string[] AllowedScopes = [JobsScope, ReadinessScope];
 
+    public Task<IReadOnlyList<IntegrationToken>> ListAsync(Guid userId, CancellationToken cancellationToken) =>
+        repository.ListByUserIdAsync(userId, cancellationToken);
+
     public async Task<IReadOnlyList<IntegrationToken>> ListActiveAsync(Guid userId, CancellationToken cancellationToken) =>
-        await context.IntegrationTokens.AsNoTracking()
-            .Where(token => token.UserId == userId && token.RevokedAt == null)
-            .OrderByDescending(token => token.CreatedAt)
-            .ToListAsync(cancellationToken);
+        (await ListAsync(userId, cancellationToken)).Where(token => token.RevokedAt is null).ToArray();
 
     public async Task<(IntegrationToken? Token, string? Secret, string? Error)> CreateAsync(
         Guid userId,
@@ -31,17 +32,25 @@ public sealed class IntegrationTokenService(ApplicationDbContext context, TimePr
         string[] requestedScopes,
         int expiresInDays,
         string createdBy,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? requestId = null)
     {
-        var trimmedName = name.Trim();
+        if (userId == Guid.Empty || candidateId == Guid.Empty || requestId == Guid.Empty)
+            return (null, null, "Titular ou identificador de emissão inválido.");
+
+        var trimmedName = name?.Trim() ?? string.Empty;
         if (trimmedName.Length is 0 or > 80)
             return (null, null, "Informe um nome de 1 a 80 caracteres.");
         if (expiresInDays is < 1 or > 90)
             return (null, null, "A expiração deve ficar entre 1 e 90 dias.");
 
-        var scopes = NormalizeScopes(requestedScopes);
+        var scopes = NormalizeScopes(requestedScopes ?? []);
         if (scopes is null)
             return (null, null, "Escopo de integração inválido.");
+
+        if (requestId is { } key &&
+            await repository.FindByRequestIdAsync(key, userId, cancellationToken) is { } replay)
+            return (replay, null, null);
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var secret = "mbi_" + Base64Url(RandomNumberGenerator.GetBytes(32));
@@ -50,59 +59,57 @@ public sealed class IntegrationTokenService(ApplicationDbContext context, TimePr
             UserId = userId,
             CandidateId = candidateId,
             Name = trimmedName,
+            Prefix = secret[..12],
+            RequestId = requestId,
             TokenHash = Hash(secret),
             Scopes = scopes,
             ExpiresAt = now.AddDays(expiresInDays),
             TenantId = "default",
             CreatedBy = createdBy
         };
-        context.IntegrationTokens.Add(token);
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            var result = await repository.CreateAsync(token, cancellationToken);
+            if (result.Status != EResultStatus.Success)
+                return (null, null, "Não foi possível emitir o token.");
+        }
+        catch (DbUpdateException) when (requestId is not null)
+        {
+            // A restrição única decide a corrida. Nunca repetir o segredo nem devolver o token de outra conta.
+            var duplicate = await repository.FindByRequestIdAsync(requestId.Value, userId, cancellationToken);
+            if (duplicate is null)
+                throw;
+            return (duplicate, null, null);
+        }
         return (token, secret, null);
     }
 
-    public async Task<bool> RevokeAsync(Guid id, Guid userId, CancellationToken cancellationToken)
-    {
-        if (id == Guid.Empty)
-            return false;
-
-        var token = await context.IntegrationTokens
-            .SingleOrDefaultAsync(row => row.Id == Id.Create(id) && row.UserId == userId && row.RevokedAt == null, cancellationToken);
-        if (token is null)
-            return false;
-
-        token.RevokedAt = timeProvider.GetUtcNow().UtcDateTime;
-        await context.SaveChangesAsync(cancellationToken);
-        return true;
-    }
+    public async Task<bool> RevokeAsync(Guid id, Guid userId, CancellationToken cancellationToken) =>
+        id != Guid.Empty &&
+        (await repository.RevokeAsync(Id.Create(id), userId, cancellationToken)).Status == EResultStatus.Success;
 
     public async Task<IntegrationToken?> FindActiveAsync(string? secret, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(secret) || !secret.StartsWith("mbi_", StringComparison.Ordinal))
             return null;
 
-        var token = await context.IntegrationTokens
-            .SingleOrDefaultAsync(row => row.TokenHash == Hash(secret), cancellationToken);
+        var token = await repository.FindByTokenHashAsync(Hash(secret), cancellationToken);
         if (token is null || token.IsDeleted || token.RevokedAt is not null || token.ExpiresAt <= timeProvider.GetUtcNow().UtcDateTime)
             return null;
         return token;
     }
 
-    public static string[] GrantedScopes(IntegrationToken token) =>
-        token.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    public static string[] GrantedScopes(IntegrationToken token) => token.ScopeList;
 
-    public async Task MarkUsedAsync(IntegrationToken token, CancellationToken cancellationToken)
-    {
-        token.LastUsedAt = timeProvider.GetUtcNow().UtcDateTime;
-        await context.SaveChangesAsync(cancellationToken);
-    }
+    public Task MarkUsedAsync(IntegrationToken token, CancellationToken cancellationToken) =>
+        repository.TouchLastUsedAsync(token.Id.Value, cancellationToken);
 
     public static string Hash(string secret) =>
         Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret))).ToLowerInvariant();
 
     private static string? NormalizeScopes(string[] requested)
     {
-        var scopes = requested.Select(scope => scope.Trim().ToLowerInvariant())
+        var scopes = requested.Where(scope => !string.IsNullOrWhiteSpace(scope)).Select(scope => scope.Trim().ToLowerInvariant())
             .Where(scope => scope.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .Order()

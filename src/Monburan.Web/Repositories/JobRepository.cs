@@ -433,8 +433,9 @@ public class JobRepository : IJobRepository
         EContractType? contractType = null,
         ESalaryPeriod? salaryPeriod = null,
         int? publishedWithinDays = null,
-        CancellationToken cancellationToken = default,
-        bool internationalOnly = false)
+        string? country = null,
+        IReadOnlyCollection<string>? countries = null,
+        CancellationToken cancellationToken = default, bool internationalOnly = false)
     {
         await using var context = await _contextFactory.CreateDbContextAsync(cancellationToken);
         var query = context.Jobs
@@ -519,15 +520,17 @@ public class JobRepository : IJobRepository
         // Filtro por salário mínimo: a vaga paga pelo menos esse valor
         if (salaryMin.HasValue)
         {
+            // O valor informado é sempre em reais: vaga em outra moeda não é comparável sem
+            // câmbio e passa no filtro em vez de sumir pelo valor de face.
             query = query.Where(j => j.Salary != null && j.Salary.Display
-                && (j.Salary.Max ?? j.Salary.Min) >= salaryMin.Value);
+                && (j.Salary.Currency != "BRL" || (j.Salary.Max ?? j.Salary.Min) >= salaryMin.Value));
         }
 
         // Filtro por salário máximo: o piso da vaga cabe no orçamento informado
         if (salaryMax.HasValue)
         {
             query = query.Where(j => j.Salary != null && j.Salary.Display
-                && j.Salary.Min.HasValue && j.Salary.Min <= salaryMax.Value);
+                && (j.Salary.Currency != "BRL" || (j.Salary.Min.HasValue && j.Salary.Min <= salaryMax.Value)));
         }
 
         // Filtro por categoria
@@ -553,6 +556,20 @@ public class JobRepository : IJobRepository
         {
             var cutoff = DateTime.UtcNow.AddDays(-publishedWithinDays.Value);
             query = query.Where(j => (j.PublishedAt ?? j.CreatedAt) >= cutoff);
+        }
+
+        // Filtro por país (código ISO, ex.: ES). Case-insensitive.
+        if (!string.IsNullOrWhiteSpace(country))
+        {
+            var countryUpper = country.Trim().ToUpperInvariant();
+            query = query.Where(j => j.Location != null && j.Location.Country != null
+                && j.Location.Country.Trim().ToUpper() == countryUpper);
+        }
+
+        if (countries is { Count: > 0 })
+        {
+            var normalized = countries.Select(code => code.Trim().ToUpperInvariant()).ToList();
+            query = query.Where(j => j.Location != null && j.Location.Country != null && normalized.Contains(j.Location.Country.Trim().ToUpper()));
         }
 
         // Ordenação — sortBy: "publishedAt" (default/recência pública), "createdAt", "title", "salary"

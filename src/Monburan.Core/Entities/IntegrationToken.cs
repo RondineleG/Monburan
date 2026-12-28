@@ -14,6 +14,14 @@ public class IntegrationToken : BaseEntity
 
     public string Name { get; set; } = string.Empty;
 
+    public string Prefix { get; set; } = string.Empty;
+
+    public Guid? RequestId { get; set; }
+
+    public bool IsActive => !IsDeleted && RevokedAt is null && ExpiresAt > DateTime.UtcNow;
+
+    public string[] ScopeList => Scopes.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
     public string TokenHash { get; set; } = string.Empty;
 
     /// <summary>Escopos separados por espaço (ex.: <c>jobs:read readiness:read</c>).</summary>

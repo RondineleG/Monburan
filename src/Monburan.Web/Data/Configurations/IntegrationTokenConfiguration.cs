@@ -10,9 +10,13 @@ public class IntegrationTokenConfiguration : IEntityTypeConfiguration<Integratio
     {
         builder.ToTable("IntegrationTokens");
 
-        builder.Property(token => token.Name).IsRequired().HasMaxLength(80);
+        builder.Property(token => token.Name).IsRequired().HasMaxLength(120);
         builder.Property(token => token.TokenHash).IsRequired().HasMaxLength(64).IsUnicode(false);
-        builder.Property(token => token.Scopes).IsRequired().HasMaxLength(200).IsUnicode(false);
+        builder.Property(token => token.Scopes).IsRequired().HasMaxLength(500).IsUnicode(false);
+
+        builder.Ignore(token => token.ScopeList);
+        builder.Property(token => token.Prefix).HasMaxLength(16).HasDefaultValue(string.Empty);
+        builder.HasIndex(token => token.RequestId).IsUnique();
 
         builder.HasIndex(token => token.TokenHash)
             .IsUnique()
