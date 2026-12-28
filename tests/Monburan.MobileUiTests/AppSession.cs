@@ -355,7 +355,9 @@ public sealed class AppSession : IDisposable
                 var field = Driver.FindElement(By.CssSelector(css));
                 field.Clear();
                 field.SendKeys(value);
-                return true;
+                // O teclado da WebView pode perder caracteres em uma abertura a frio.
+                // Confira o campo antes de enviar o formulário, sem registrar seu conteúdo.
+                return field.GetDomProperty("value") == value;
             }
             catch (ElementNotInteractableException) { return false; }
             catch (NoSuchElementException) { return false; }
