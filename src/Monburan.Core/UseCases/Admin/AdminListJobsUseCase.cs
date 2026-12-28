@@ -24,14 +24,14 @@ public sealed class AdminListJobsUseCase : IUseCase<AdminListJobsRequest, AdminL
         var page = Math.Max(1, request.Page);
         var size = request.Size is < 1 or > 100 ? 20 : request.Size;
         EJobStatus? status = Enum.TryParse<EJobStatus>(request.Status, true, out var parsed) && Enum.IsDefined(parsed) ? parsed : null;
-        var today = _time.GetUtcNow().UtcDateTime.Date;
+        var now = _time.GetUtcNow().UtcDateTime;
 
         var found = await _jobs.AdminSearchAsync(request.SearchTerm, status, request.AdvertiserId, page, size, cancellationToken);
         var counts = await _jobs.CountByStatusAsync(cancellationToken);
 
         return RequestResult<AdminListJobsResponse>.Success(new AdminListJobsResponse
         {
-            Items = found.Data.Select(job => AdminJobMapper.ToResponse(job, today)).ToList(),
+            Items = found.Data.Select(job => AdminJobMapper.ToResponse(job, now)).ToList(),
             TotalCount = found.TotalCount,
             Page = page,
             Size = size,

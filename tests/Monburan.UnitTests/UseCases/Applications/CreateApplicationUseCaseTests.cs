@@ -259,6 +259,21 @@ public class CreateApplicationUseCaseTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_AfterDeadlineBeforeExpirationWorker_RejectsWithoutSideEffects()
+    {
+        var job = ActiveJob();
+        job.ExpirationDate = DateTime.UtcNow.AddSeconds(-1);
+        _jobs.GetByIdAsync(Arg.Any<Id>()).Returns(RequestResult<Job>.Success(job));
+
+        var result = await _useCase.ExecuteAsync(Request());
+
+        result.Status.Should().Be(EResultStatus.Conflict);
+        await _applications.DidNotReceiveWithAnyArgs().CreateAsync(default!);
+        await _history.DidNotReceiveWithAnyArgs().CreateAsync(default!);
+        await _jobs.DidNotReceiveWithAnyArgs().IncrementApplicationsAsync(default);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_WhenTheJobIsClosed_ReturnsConflict()
     {
         var job = ActiveJob();

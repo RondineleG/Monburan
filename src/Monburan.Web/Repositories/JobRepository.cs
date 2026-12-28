@@ -231,16 +231,13 @@ public class JobRepository : IJobRepository
         if (relational)
         {
             // Vaga encerrada preserva quem a encerrou; nas demais situações a autoria acompanha a edição.
-            var authorshipChanged = await context.Jobs
+            await context.Jobs
                 .Where(job => job.Id == entity.Id && job.Status != EJobStatus.Closed)
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(job => job.UpdatedBy, entity.UpdatedBy)
                     .SetProperty(job => job.UpdatedAt, DateTime.UtcNow),
                     cancellationToken);
-            if (authorshipChanged > 0)
-                tracked.UpdatedBy = entity.UpdatedBy;
-            else
-                await context.Entry(tracked).ReloadAsync(cancellationToken);
+            await context.Entry(tracked).ReloadAsync(cancellationToken);
         }
 
         await SaveRevisionAsync(context, tracked, EJobRevisionAction.Updated, entity.UpdatedBy, cancellationToken);
@@ -284,16 +281,9 @@ public class JobRepository : IJobRepository
                 .SetProperty(job => job.UpdatedBy, updatedBy)
                 .SetProperty(job => job.UpdatedAt, now),
                 cancellationToken);
-        if (changed > 0)
-        {
-            tracked.Status = entity.Status;
-            tracked.PublishedAt ??= entity.Status == EJobStatus.Active ? now : null;
-            tracked.UpdatedBy = updatedBy;
-        }
-        else
-        {
-            await context.Entry(tracked).ReloadAsync(cancellationToken);
-        }
+        // ExecuteUpdate não sincroniza a instância rastreada. A revisão e a resposta
+        // precisam da mesma versão persistida, inclusive quando a condição falhou.
+        await context.Entry(tracked).ReloadAsync(cancellationToken);
 
         if (changed > 0)
             await SaveRevisionAsync(context, tracked, EJobRevisionAction.StatusChanged, updatedBy, cancellationToken);
@@ -639,11 +629,14 @@ public class JobRepository : IJobRepository
     private static IQueryable<Job> ActiveRecommendationsQuery(ApplicationDbContext context)
     {
         var now = DateTime.UtcNow;
-        return context.Jobs
+        var recent = context.Jobs
             .AsNoTracking()
             .Include(j => j.Advertiser)
             .Where(j => !j.IsDeleted && j.Status == EJobStatus.Active && j.ExpirationDate > now)
             .OrderByDescending(j => j.PublishedAt ?? j.CreatedAt);
+
+        // Desempatar antes do Take. No PostgreSQL a chave é UUID, no InMemory é um objeto Id.
+        return context.Database.IsNpgsql() ? recent.ThenBy(job => job.Id) : recent.ThenBy(job => job.Id.Value);
     }
 
     public async Task<RequestResult<bool>> IncrementViewsAsync(Guid jobId, CancellationToken cancellationToken = default)

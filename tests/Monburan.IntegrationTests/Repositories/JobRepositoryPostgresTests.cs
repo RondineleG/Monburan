@@ -209,6 +209,31 @@ public class JobRepositoryPostgresTests : IClassFixture<PostgresDatabase>
     }
 
     [Fact]
+    public async Task Recommendations_TieBreakBeforeLimitingAndExcludeHiddenOrExpiredJobs()
+    {
+        await using var db = _database.CreateContext();
+        await db.Database.MigrateAsync();
+        var owner = await SeedAdvertiserAsync(db);
+        var ids = new List<Guid>();
+        for (var i = 0; i < 4; i++) ids.Add(await SeedJobAsync(db, owner));
+        var jobs = db.Jobs.Local.ToDictionary(j => j.Id.Value);
+        var published = DateTime.UtcNow.AddMinutes(1);
+        foreach (var job in jobs.Values) job.PublishedAt = published;
+        jobs[ids[2]].Status = EJobStatus.Hidden;
+        jobs[ids[3]].ExpirationDate = DateTime.UtcNow.AddMinutes(-1);
+        await db.SaveChangesAsync();
+        var repository = new JobRepository(_database.ContextFactory);
+        var expected = ids.Take(2).Order().ToArray();
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var page = await repository.ListRecentForRecommendationsAsync(1, []);
+            page.Data!.Single().Id.Value.Should().Be(expected[0]);
+            var eligible = await repository.ListActiveForRecommendationsAsync();
+            eligible.Data!.Select(j => j.Id.Value).Where(ids.Contains).Should().Equal(expected);
+        }
+    }
+
+    [Fact]
     public async Task ListRecentForRecommendationsAsync_ExcludesJobsBeforeLimiting()
     {
         await using var context = _database.CreateContext();
@@ -318,6 +343,8 @@ public class JobRepositoryPostgresTests : IClassFixture<PostgresDatabase>
         var stored = await check.Jobs.AsNoTracking().SingleAsync(job => job.Id == Id.Create(jobId));
         stored.Status.Should().Be(EJobStatus.Closed);
         stored.UpdatedBy.Should().Be(advertiserId.ToString());
+        result.Data!.Status.Should().Be(stored.Status);
+        result.Data.UpdatedBy.Should().Be(stored.UpdatedBy);
     }
 
     [Fact]

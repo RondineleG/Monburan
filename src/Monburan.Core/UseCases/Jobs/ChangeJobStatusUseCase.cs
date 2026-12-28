@@ -89,7 +89,7 @@ public sealed class ChangeJobStatusUseCase : IUseCase<ChangeJobStatusRequest, Jo
                     return RequestResult<JobResponse>.WithDomainError("A publicação de rascunhos ainda não está liberada para esta conta.");
             }
 
-            if (job.ExpirationDate.Date < DateTime.UtcNow.Date)
+            if (job.ExpirationDate <= DateTime.UtcNow)
                 return RequestResult<JobResponse>.WithDomainError("A validade da vaga já passou. Edite a data de expiração para reativá-la.");
 
             var limit = await _checkJobLimit.ExecuteAsync(new CheckJobLimitRequest(request.AdvertiserId), cancellationToken);

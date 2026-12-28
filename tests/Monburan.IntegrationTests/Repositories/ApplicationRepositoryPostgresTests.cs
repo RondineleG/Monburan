@@ -64,6 +64,52 @@ public class ApplicationRepositoryPostgresTests : IClassFixture<PostgresDatabase
         return (candidateId.Value, jobId.Value);
     }
 
+    [Theory]
+    [InlineData(EJobStatus.Closed)]
+    [InlineData(EJobStatus.Hidden)]
+    [InlineData(EJobStatus.Active)]
+    public async Task CreateAsync_RechecksVisibilityAndDeadlineAtWriteTime(EJobStatus status)
+    {
+        await using var db = _database.CreateContext();
+        await db.Database.MigrateAsync();
+        var (candidate, jobId) = await SeedAsync(db);
+        var job = db.Jobs.Local.Single();
+        job.Status = status;
+        if (status == EJobStatus.Active) job.ExpirationDate = DateTime.UtcNow.AddSeconds(-1);
+        await db.SaveChangesAsync();
+        var repository = new ApplicationRepository(_database.ContextFactory);
+        var result = await repository.CreateAsync(new Application
+        {
+            Id = Id.Create(), CandidateId = Id.Create(candidate), JobId = Id.Create(jobId),
+            Status = EApplicationStatus.Sent, TenantId = "default"
+        });
+        result.Status.Should().Be(EResultStatus.Conflict);
+        (await db.Applications.AnyAsync(a => a.JobId == job.Id)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenCandidatesRetryConcurrently_PreservesOneApplicationAfterClosure()
+    {
+        await using var db = _database.CreateContext();
+        await db.Database.MigrateAsync();
+        var (candidate, jobId) = await SeedAsync(db);
+        var repository = new ApplicationRepository(_database.ContextFactory);
+        Application NewRequest() => new()
+        {
+            Id = Id.Create(), CandidateId = Id.Create(candidate), JobId = Id.Create(jobId),
+            Status = EApplicationStatus.Sent, TenantId = "default"
+        };
+        var results = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => repository.CreateAsync(NewRequest())));
+        results.Should().OnlyContain(result => result.Status == EResultStatus.Success);
+        results.Select(result => result.Data!.Id.Value).Distinct().Should().ContainSingle();
+        var job = db.Jobs.Local.Single();
+        job.Status = EJobStatus.Closed;
+        await db.SaveChangesAsync();
+        var recovered = await repository.CreateAsync(NewRequest());
+        recovered.Data!.Id.Should().Be(results[0].Data!.Id);
+        (await db.Applications.CountAsync(a => a.JobId == job.Id)).Should().Be(1);
+    }
+
     [Fact]
     public async Task CreateAsync_AfterASoftDelete_TheCandidateCanApplyAgain()
     {

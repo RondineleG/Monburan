@@ -297,7 +297,8 @@ public sealed class AppSession : IDisposable
     public string? AttributeOf(string css, string attribute) => WaitFor(css).GetAttribute(attribute);
 
     /// <summary>Toca num item da barra inferior (Início, Vagas, Candidaturas, Avisos, Perfil).</summary>
-    public void GoTo(string label) => TapText(".bottom-nav__link", label);
+    public void GoTo(string label) =>
+        TapUntilShown(".bottom-nav__link", label, ".bottom-nav__link[aria-current=page]", label);
 
     /// <summary>
     /// Toca no botão e espera o resultado aparecer; se não aparecer em 12 s, toca de novo (até 3 vezes). Para validações

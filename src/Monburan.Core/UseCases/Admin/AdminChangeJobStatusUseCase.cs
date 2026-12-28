@@ -86,7 +86,7 @@ public sealed class AdminChangeJobStatusUseCase : IUseCase<AdminChangeJobStatusR
             if (advertiser?.Data?.Status == EAdvertiserStatus.Blocked)
                 return RequestResult<AdminJobResponse>.WithDomainError("A conta da empresa está inativa: reative a conta antes de ativar as vagas dela.");
 
-            if (job.ExpirationDate.Date < today)
+            if (job.ExpirationDate <= now)
             {
                 if (request.RenewUntil is not { } until || until.Date <= today || until.Date > today.AddDays(MaxRenewalDays))
                 {
@@ -130,7 +130,7 @@ public sealed class AdminChangeJobStatusUseCase : IUseCase<AdminChangeJobStatusR
             $"{StatusLabel(previous)} → {StatusLabel(request.NewStatus)}" + (string.IsNullOrWhiteSpace(reason) ? string.Empty : $". Motivo: {reason}")),
             cancellationToken: cancellationToken);
 
-        return RequestResult<AdminJobResponse>.Success(AdminJobMapper.ToResponse(job, today));
+        return RequestResult<AdminJobResponse>.Success(AdminJobMapper.ToResponse(job, now));
     }
 
     /// <summary>Aviso dentro da plataforma para a empresa. Se falhar, a moderação já foi feita e vale.</summary>

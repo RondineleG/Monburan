@@ -29,7 +29,7 @@ public class SaveJobUseCase : IUseCase<SaveJobRequest, bool>
             return RequestResult<bool>.EntityNotFound("Job", request.JobId, "Vaga não encontrada.");
 
         var job = jobResult.Data;
-        if (job.Status != EJobStatus.Active || job.ExpirationDate < DateTime.UtcNow)
+        if (job.Status != EJobStatus.Active || job.ExpirationDate <= DateTime.UtcNow)
             return RequestResult<bool>.EntityNotFound("Job", request.JobId, "Vaga não encontrada.");
 
         var result = await _savedJobs.SaveAsync(new SavedJob
