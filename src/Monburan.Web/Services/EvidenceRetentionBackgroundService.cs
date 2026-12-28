@@ -64,8 +64,33 @@ public sealed class EvidenceRetentionBackgroundService : BackgroundService
         }
     }
 
+    private async Task PurgeExpiredUploadsAsync(CancellationToken cancellationToken)
+    {
+        using var scope = _serviceProvider.CreateScope();
+        var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<ApplicationDbContext>>();
+        var storage = scope.ServiceProvider.GetRequiredService<IEvidenceStorage>();
+        await using var db = await factory.CreateDbContextAsync(cancellationToken);
+        var cutoff = _time.GetUtcNow().UtcDateTime;
+        while (true)
+        {
+            // Excluir com guarda de concorrência antes de tocar no arquivo. Se a remoção
+            // falhar, o rollback mantém a referência para a próxima coleta.
+            await using var transaction = db.Database.IsNpgsql()
+                ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+            var expired = await db.SubmissionUploads.Where(x => x.ConsumedBy == null && x.ExpiresAt <= cutoff)
+                .OrderBy(x => x.Id).Take(50).ToListAsync(cancellationToken);
+            if (expired.Count == 0) return;
+            db.SubmissionUploads.RemoveRange(expired);
+            await db.SaveChangesAsync(cancellationToken);
+            foreach (var row in expired)
+                await storage.DeleteAsync(row.StorageKey, cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        }
+    }
+
     public async Task<int> PurgeAsync(CancellationToken cancellationToken)
     {
+        await PurgeExpiredUploadsAsync(cancellationToken);
         var days = _configuration.GetValue("Evidence:RetentionDays", DefaultRetentionDays);
         if (days <= 0)
             return 0; // retenção desligada

@@ -2776,6 +2776,116 @@ namespace Monburan.Web.Migrations
                     b.ToTable("TenantConfigs", (string)null);
                 });
 
+            modelBuilder.Entity("Monburan.Web.Data.SubmissionImport", b =>
+                {
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ImportKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Preparation")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("PreparedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SourceRef")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("SubmissionId");
+
+                    b.HasIndex("OwnerId", "ImportKey")
+                        .IsUnique();
+
+                    b.ToTable("SubmissionImports");
+                });
+
+            modelBuilder.Entity("Monburan.Web.Data.SubmissionReview", b =>
+                {
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReviewKey")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ActorId", "ReviewKey");
+
+                    b.HasIndex("SubmissionId");
+
+                    b.ToTable("SubmissionReviews");
+                });
+
+            modelBuilder.Entity("Monburan.Web.Data.SubmissionUpload", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConsumedBy")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Digest")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasFilter("\"ConsumedBy\" IS NULL");
+
+                    b.HasIndex("OwnerId", "Digest")
+                        .IsUnique()
+                        .HasFilter("\"ConsumedBy\" IS NOT NULL");
+
+                    b.ToTable("SubmissionUploads");
+                });
+
             modelBuilder.Entity("Monburan.Web.Models.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3516,6 +3626,24 @@ namespace Monburan.Web.Migrations
                     b.Navigation("Candidate");
 
                     b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("Monburan.Web.Data.SubmissionImport", b =>
+                {
+                    b.HasOne("Monburan.Core.Entities.JobSubmission", null)
+                        .WithOne()
+                        .HasForeignKey("Monburan.Web.Data.SubmissionImport", "SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Monburan.Web.Data.SubmissionReview", b =>
+                {
+                    b.HasOne("Monburan.Web.Data.SubmissionImport", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Monburan.Core.Entities.Advertiser", b =>

@@ -25,6 +25,7 @@ public static class ApiEndpoints
         api.MapDashboardEndpoints();
         api.MapFeatureEndpoints();
         api.MapIntegrationEndpoints();
+        api.MapSubmissionImportEndpoints();
 
         return app;
     }

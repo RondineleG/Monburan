@@ -68,6 +68,10 @@ public class JobSubmissionRepository : IJobSubmissionRepository
         if (tracked is null)
             return RequestResult<JobSubmission>.EntityNotFound("JobSubmission", submission.Id.Value, "Sugestão não encontrada.");
 
+        // Importações privadas exigem a versão e a preparação do mesmo moderador.
+        if (await context.SubmissionImports.AsNoTracking().AnyAsync(x => x.SubmissionId == submission.Id, cancellationToken))
+            return RequestResult<JobSubmission>.WithDomainError("Use a revisão versionada de importações para esta sugestão.");
+
         if (!JobSubmissionRules.CanTransition(tracked.Status, submission.Status))
             return RequestResult<JobSubmission>.WithDomainError("Esta sugestão já foi decidida ou alterada. Atualize a lista antes de tentar de novo.");
 
