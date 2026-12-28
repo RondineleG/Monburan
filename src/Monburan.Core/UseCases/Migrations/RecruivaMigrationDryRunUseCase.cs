@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
+using Monburan.Core.Enums;
 using Monburan.Core.Interfaces.UseCases;
 using Monburan.Core.Requests;
 
@@ -12,15 +13,25 @@ namespace Monburan.Core.UseCases.Migrations;
 /// Monta o dry-run da migração Recruiva sem tocar na origem nem no destino. O resultado é determinístico:
 /// as mesmas entradas produzem os mesmos hashes e o mesmo mapa de IDs.
 /// </summary>
-public sealed class BuildRecruivaMigrationDryRunUseCase : IUseCase<RecruivaMigrationExport, RecruivaMigrationDryRunReport>
+public sealed class BuildRecruivaMigrationDryRunUseCase(IRecruivaFileReader? reader = null, string? expectedTenant = null) : IUseCase<RecruivaMigrationExport, RecruivaMigrationDryRunReport>
 {
     public const string MapVersion = "recruiva-map-v1";
 
-    public Task<RequestResult<RecruivaMigrationDryRunReport>> ExecuteAsync(RecruivaMigrationExport request, CancellationToken cancellationToken = default)
+    public async Task<RequestResult<RecruivaMigrationDryRunReport>> ExecuteAsync(RecruivaMigrationExport request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (request.Users.Any(u => u == null || u.Tokens.Any(t => t == null))
+            || request.Candidates.Any(c => c == null) || request.Advertisers.Any(a => a == null)
+            || request.Jobs.Any(j => j == null) || request.Resumes.Any(r => r == null)
+            || request.Files.Any(f => f == null) || request.Applications.Any(a => a == null)
+            || request.Transitions.Any(t => t == null))
+            return RequestResult<RecruivaMigrationDryRunReport>.WithDomainError("Coleção com registro nulo.");
         var problems = new List<RecruivaMigrationProblem>();
-        ValidateTenant(request, problems);
+        if (string.IsNullOrWhiteSpace(request.TenantId) || request.TenantId.Contains('|')
+            || request.TenantId != request.TenantId.Trim() || (expectedTenant != null && request.TenantId != expectedTenant))
+            problems.Add(new("permission", "export", string.Empty, "Tenant ausente, inválido ou diferente do esperado."));
+        if (request.SchemaVersion != "recruiva-export-v1")
+            problems.Add(new("version", "export", string.Empty, "Versão da exportação incompatível."));
 
         AddDuplicateSourceIds(request.Users, "user", problems);
         AddDuplicateSourceIds(request.Candidates, "candidate", problems);
@@ -34,10 +45,32 @@ public sealed class BuildRecruivaMigrationDryRunUseCase : IUseCase<RecruivaMigra
         AddPermissionProblems(request, problems);
         AddReferenceProblems(request, problems);
         AddFileProblems(request, problems);
+        ValidateHistory(request, problems);
+        var idMap = BuildIdMap(request);
+        if (idMap.Count == 0)
+            problems.Add(new("empty", "export", string.Empty, "O lote está vazio. Confira o tenant."));
+        var checks = new List<RecruivaFileCheck>();
+        var canRead = problems.Count == 0 && reader != null;
+        foreach (var file in request.Files.OrderBy(file => file.SourceId, StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var actual = canRead ? await reader!.ReadAsync(file.SourceUrl!, cancellationToken) : null;
+            var verified = actual != null && actual.SizeBytes == file.SizeBytes
+                && string.Equals(actual.ContentHash, file.ContentHash, StringComparison.OrdinalIgnoreCase);
+            if (!verified && (canRead || reader == null))
+                problems.Add(new("file", "file", file.SourceId, reader == null
+                    ? "Informe a raiz dos arquivos para conferir os bytes."
+                    : "Arquivo inacessível ou com tamanho ou hash divergente."));
+            checks.Add(new(file.SourceId, file.OwnerType, file.OwnerSourceId, file.ContentHash, file.SizeBytes,
+                actual?.ContentHash, actual?.SizeBytes, verified));
+        }
 
         var report = new RecruivaMigrationDryRunReport
         {
             Version = MapVersion,
+            TenantId = request.TenantId,
+            SchemaVersion = request.SchemaVersion,
+            Files = checks,
             CanConfirm = problems.Count == 0,
             Counts = new Dictionary<string, int>
             {
@@ -61,36 +94,72 @@ public sealed class BuildRecruivaMigrationDryRunUseCase : IUseCase<RecruivaMigra
                 ["application"] = HashRows(request.Applications),
                 ["transition"] = HashRows(request.Transitions)
             },
-            IdMap = BuildIdMap(request),
+            IdMap = idMap,
             Problems = problems
         };
-        return Task.FromResult(RequestResult<RecruivaMigrationDryRunReport>.Success(report));
+        return RequestResult<RecruivaMigrationDryRunReport>.Success(report);
     }
 
-    private static void ValidateTenant(RecruivaMigrationExport request, List<RecruivaMigrationProblem> problems)
+    private static void ValidateHistory(RecruivaMigrationExport request, List<RecruivaMigrationProblem> problems)
     {
-        if (string.IsNullOrWhiteSpace(request.TenantId))
-            problems.Add(new("permission", "export", string.Empty, "A exportação precisa informar o tenant de origem."));
+        static bool Known<T>(string status) where T : struct, Enum =>
+            Enum.GetNames<T>().Contains(status, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var job in request.Jobs)
+        {
+            if (!Known<EJobStatus>(job.Status) || string.IsNullOrWhiteSpace(job.Description) || job.ExpirationDateUtc is null)
+                problems.Add(new("invalid", "job", job.SourceId, "Vaga sem estado válido, descrição ou expiração."));
+        }
+        foreach (var row in request.Candidates.Where(row => row.Status != null && !Known<EAccountStatus>(row.Status)))
+            problems.Add(new("invalid", "candidate", row.SourceId, "Estado de candidato inválido."));
+        foreach (var row in request.Advertisers.Where(row => row.Status != null && !Known<EAdvertiserStatus>(row.Status)))
+            problems.Add(new("invalid", "advertiser", row.SourceId, "Estado de empresa inválido."));
+
+        var histories = request.Transitions.Where(t => t.IsDeleted != true).ToLookup(t => t.ApplicationSourceId);
+        foreach (var row in request.Transitions)
+        {
+            if (!Known<EApplicationStatus>(row.Status) || row.OccurredAtUtc == default || row.Version is < 0)
+                problems.Add(new("history", "transition", row.SourceId, "Estado, data ou versão de transição inválida."));
+        }
+        foreach (var row in request.Applications)
+        {
+            var history = histories[row.SourceId].OrderBy(t => t.OccurredAtUtc).ThenBy(t => t.Version).ToArray();
+            var last = history.LastOrDefault();
+            if (!Known<EApplicationStatus>(row.Status) || row.Version is < 0 ||
+                (last != null && (!string.Equals(last.Status, row.Status, StringComparison.OrdinalIgnoreCase)
+                    || last.Version > row.Version || history[0].OccurredAtUtc < row.AppliedAtUtc))
+                || history.Zip(history.Skip(1)).Any(pair => pair.First.Version >= pair.Second.Version ||
+                    (pair.First.OccurredAtUtc == pair.Second.OccurredAtUtc &&
+                        (pair.First.Version == null || pair.Second.Version == null))))
+                problems.Add(new("history", "application", row.SourceId, "Estado, cronologia ou versão da candidatura diverge do histórico."));
+        }
     }
 
     private static void AddDuplicateSourceIds<T>(IReadOnlyList<T> rows, string entity, List<RecruivaMigrationProblem> problems)
         where T : RecruivaSourceRow
     {
+        foreach (var row in rows.Where(row => string.IsNullOrWhiteSpace(row.SourceId) || row.SourceId.Trim() != row.SourceId
+                     || row.SourceId.Contains('|') || row.SourceId.Any(char.IsControl)))
+            problems.Add(new("invalid", entity, row.SourceId, "ID de origem inválido."));
         foreach (var group in rows.GroupBy(row => row.SourceId, StringComparer.Ordinal).Where(group => group.Count() > 1))
             problems.Add(new("collision", entity, group.Key, "ID de origem repetido na exportação."));
     }
 
     private static void AddEmailCollisions(RecruivaMigrationExport request, List<RecruivaMigrationProblem> problems)
     {
+        foreach (var row in request.Candidates.Where(c => string.IsNullOrWhiteSpace(c.Email)))
+            problems.Add(new("invalid", "candidate", row.SourceId, "Perfil sem e-mail."));
+        foreach (var row in request.Advertisers.Where(a => string.IsNullOrWhiteSpace(a.Email)))
+            problems.Add(new("invalid", "advertiser", row.SourceId, "Perfil sem e-mail."));
         foreach (var group in request.Users.Where(row => !string.IsNullOrWhiteSpace(row.Email))
                      .GroupBy(row => row.Email.Trim(), StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
-            problems.Add(new("collision", "user", group.Key, "E-mail de conta repetido na exportação."));
+            problems.Add(new("collision", "user", group.First().SourceId, "E-mail de conta repetido na exportação."));
         foreach (var group in request.Candidates.Where(row => !string.IsNullOrWhiteSpace(row.Email))
                      .GroupBy(row => row.Email.Trim(), StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
-            problems.Add(new("collision", "candidate", group.Key, "E-mail de candidato repetido na exportação."));
+            problems.Add(new("collision", "candidate", group.First().SourceId, "E-mail de candidato repetido na exportação."));
         foreach (var group in request.Advertisers.Where(row => !string.IsNullOrWhiteSpace(row.Email))
                      .GroupBy(row => row.Email.Trim(), StringComparer.OrdinalIgnoreCase).Where(group => group.Count() > 1))
-            problems.Add(new("collision", "advertiser", group.Key, "E-mail de empresa repetido na exportação."));
+            problems.Add(new("collision", "advertiser", group.First().SourceId, "E-mail de empresa repetido na exportação."));
         foreach (var group in request.Applications.GroupBy(row => $"{row.CandidateSourceId}\n{row.JobSourceId}", StringComparer.Ordinal)
                      .Where(group => group.Count() > 1))
             problems.Add(new("collision", "application", group.First().SourceId, "Mais de uma candidatura para o mesmo candidato e vaga."));
@@ -130,12 +199,19 @@ public sealed class BuildRecruivaMigrationDryRunUseCase : IUseCase<RecruivaMigra
                 problems.Add(new("orphan", "application", application.SourceId, "Candidatura referencia candidato inexistente."));
             if (!jobs.Contains(application.JobSourceId))
                 problems.Add(new("orphan", "application", application.SourceId, "Candidatura referencia vaga inexistente."));
-            if (!string.IsNullOrWhiteSpace(application.ResumeSourceId) && !resumes.Contains(application.ResumeSourceId))
+            if (application.ResumeSourceId != null && !resumes.Contains(application.ResumeSourceId))
                 problems.Add(new("orphan", "application", application.SourceId, "Candidatura referencia currículo inexistente."));
         }
+        foreach (var group in request.Users.GroupBy(u => u.NormalizedUserName ?? u.UserName.Trim(), StringComparer.OrdinalIgnoreCase)
+                     .Where(g => g.Count() > 1))
+            problems.Add(new("collision", "user", group.First().SourceId, "Nome de login repetido."));
         var profileEmails = request.Candidates.Select(row => row.Email.Trim()).Concat(request.Advertisers.Select(row => row.Email.Trim())).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var user in request.Users)
         {
+            if (string.IsNullOrWhiteSpace(user.Email) || string.IsNullOrWhiteSpace(user.UserName)
+                || (user.NormalizedEmail != null && user.NormalizedEmail != user.Email.Trim().ToUpperInvariant())
+                || (user.NormalizedUserName != null && user.NormalizedUserName != user.UserName.Trim().ToUpperInvariant()))
+                problems.Add(new("collision", "user", user.SourceId, "Login ou identidade normalizada inconsistente."));
             if (!profileEmails.Contains(user.Email.Trim()))
                 problems.Add(new("orphan", "user", user.SourceId, "Conta não corresponde a candidato ou empresa da exportação."));
             foreach (var token in user.Tokens.Where(token => string.IsNullOrWhiteSpace(token.LoginProvider) || string.IsNullOrWhiteSpace(token.Name)))
@@ -152,8 +228,25 @@ public sealed class BuildRecruivaMigrationDryRunUseCase : IUseCase<RecruivaMigra
         var candidates = request.Candidates.Select(row => row.SourceId).ToHashSet(StringComparer.Ordinal);
         var advertisers = request.Advertisers.Select(row => row.SourceId).ToHashSet(StringComparer.Ordinal);
         var jobs = request.Jobs.Select(row => row.SourceId).ToHashSet(StringComparer.Ordinal);
+        var attachments = request.Files.ToLookup(f => f.SourceUrl, StringComparer.Ordinal);
+        foreach (var group in request.Files.GroupBy(f => f.SourceId, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            problems.Add(new("collision", "file", group.Key, "Nome de destino repetido."));
+        foreach (var advertiser in request.Advertisers.Where(a => a.LogoUrl?.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase) == true))
+            if (!attachments[advertiser.LogoUrl].Any(f => f.OwnerType == "advertiser" && f.OwnerSourceId == advertiser.SourceId))
+                problems.Add(new("permission", "advertiser", advertiser.SourceId, "Logo ausente ou vinculado a outro titular."));
+        foreach (var resume in request.Resumes.Where(r => !string.IsNullOrWhiteSpace(r.SourceFileUrl)))
+            if (!attachments[resume.SourceFileUrl].Any(f => f.OwnerType == "candidate" && f.OwnerSourceId == resume.CandidateSourceId))
+                problems.Add(new("permission", "resume", resume.SourceId, "Arquivo ausente ou vinculado a outro titular."));
+        foreach (var group in request.Files.GroupBy(f => f.OwnerSourceId).Where(g => g.Count(f => f.OwnerType == "advertiser") > 1))
+            problems.Add(new("collision", "file", group.First().SourceId, "Mais de um logo para a mesma empresa."));
         foreach (var file in request.Files)
         {
+            if (string.IsNullOrEmpty(file.SourceUrl) || !file.SourceUrl.StartsWith("/uploads/", StringComparison.Ordinal)
+                || file.SourceUrl[9..].Split('/').Any(part => part is "" or "." or ".." || part.IndexOfAny(['\\', ':', '%', '?', '#']) >= 0)
+                || !file.SourceId.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
+                problems.Add(new("collision", "file", file.SourceId, "Caminho inválido ou fora do prefixo /uploads/."));
+            if (attachments[file.SourceUrl].Skip(1).Any())
+                problems.Add(new("collision", "file", file.SourceId, "Caminho com mais de um vínculo."));
             var ownerExists = file.OwnerType switch
             {
                 "candidate" => candidates.Contains(file.OwnerSourceId),
@@ -163,7 +256,7 @@ public sealed class BuildRecruivaMigrationDryRunUseCase : IUseCase<RecruivaMigra
             };
             if (!ownerExists)
                 problems.Add(new("orphan", "file", file.SourceId, "Arquivo referencia dono inexistente ou tipo não suportado."));
-            if (string.IsNullOrWhiteSpace(file.ContentHash) || file.SizeBytes <= 0)
+            if (file.ContentHash is not { Length: 64 } || !file.ContentHash.All(char.IsAsciiHexDigit) || file.SizeBytes <= 0)
                 problems.Add(new("collision", "file", file.SourceId, "Arquivo sem hash ou tamanho válido impede reconciliação."));
         }
     }
@@ -222,6 +315,7 @@ public abstract record RecruivaSourceRow
 
 public sealed record RecruivaMigrationExport
 {
+    public string SchemaVersion { get; init; } = "recruiva-export-v1";
     public required string TenantId { get; init; }
     public IReadOnlyList<RecruivaUserExport> Users { get; init; } = [];
     public IReadOnlyList<RecruivaCandidateExport> Candidates { get; init; } = [];
@@ -350,8 +444,20 @@ public sealed record RecruivaTransitionExport : RecruivaSourceRow
 
 public sealed record RecruivaMigrationProblem(string Kind, string Entity, string SourceId, string Message);
 
+public interface IRecruivaFileReader
+{
+    Task<RecruivaFileDigest?> ReadAsync(string sourceUrl, CancellationToken cancellationToken);
+}
+
+public sealed record RecruivaFileDigest(string ContentHash, long SizeBytes);
+public sealed record RecruivaFileCheck(string SourceId, string OwnerType, string OwnerSourceId,
+    string ExpectedHash, long ExpectedBytes, string? ActualHash, long? ActualBytes, bool Verified);
+
 public sealed record RecruivaMigrationDryRunReport
 {
+    public required string TenantId { get; init; }
+    public required string SchemaVersion { get; init; }
+    public required IReadOnlyList<RecruivaFileCheck> Files { get; init; }
     public required string Version { get; init; }
     public required bool CanConfirm { get; init; }
     public required IReadOnlyDictionary<string, int> Counts { get; init; }

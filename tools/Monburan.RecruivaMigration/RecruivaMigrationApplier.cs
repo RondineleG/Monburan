@@ -28,15 +28,33 @@ public static class RecruivaMigrationApplier
     {
         var batch = batchId ?? Guid.NewGuid();
         var marker = $"migration:recruiva:{batch:D}";
-        var problems = dryRun.Problems.ToList();
-        problems.AddRange(ValidateApplyShape(export));
+        var verification = await new BuildRecruivaMigrationDryRunUseCase(new UploadReader(uploadsSource), dryRun.TenantId)
+            .ExecuteAsync(export, cancellationToken);
+        if (verification.Data is not { } checkedRun)
+            return Report(batch, false, dryRun, [new("invalid", "export", "", "Lote inválido.")], [], string.Empty);
+        var problems = checkedRun.Problems.ToList();
+        if (!dryRun.CanConfirm || dryRun.Version != checkedRun.Version
+            || !checkedRun.Hashes.OrderBy(p => p.Key).SequenceEqual(dryRun.Hashes.OrderBy(p => p.Key))
+            || !checkedRun.IdMap.OrderBy(p => p.Key).SequenceEqual(dryRun.IdMap.OrderBy(p => p.Key)))
+            problems.Add(new("collision", "export", string.Empty, "Dry-run ausente, bloqueado ou divergente do lote."));
         var files = new List<RecruivaMigrationFileResult>();
         var databaseKey = string.Empty;
         if (problems.Count == 0)
         {
             databaseKey = await DatabaseKeyAsync(context, cancellationToken);
             problems.AddRange(await TargetCollisionProblemsAsync(context, export, dryRun, cancellationToken));
-            files.AddRange(await CopyFilesAsync(export, batch, uploadsSource, uploadsTarget, problems, cancellationToken));
+            if (problems.Count == 0)
+            {
+                try
+                {
+                    await CopyFilesAsync(export, batch, uploadsSource, uploadsTarget, problems, files, cancellationToken);
+                }
+                catch
+                {
+                    CleanupNewFiles(files);
+                    throw;
+                }
+            }
         }
         if (problems.Count != 0)
         {
@@ -49,6 +67,9 @@ public static class RecruivaMigrationApplier
         {
             var logoByOwner = files.Where(file => file.OwnerType == "advertiser")
                 .GroupBy(file => file.OwnerSourceId).ToDictionary(group => group.Key, group => group.OrderBy(file => file.SourceId).First().TargetUrl);
+            var targetFiles = files.ToDictionary(f => f.SourceId, f => f.TargetUrl, StringComparer.Ordinal);
+            var resumeUrls = export.Files.Where(f => f.OwnerType == "candidate")
+                .ToDictionary(f => f.SourceUrl!, f => targetFiles[f.SourceId], StringComparer.Ordinal);
             var profileEmails = export.Candidates.Select(row => row.Email.Trim())
                 .Concat(export.Advertisers.Select(row => row.Email.Trim()))
                 .GroupBy(email => email, StringComparer.OrdinalIgnoreCase)
@@ -82,7 +103,7 @@ public static class RecruivaMigrationApplier
             {
                 Id = Id.Create(dryRun.IdMap[$"resume:{row.SourceId}"]), TenantId = export.TenantId, CreatedBy = marker,
                 CandidateId = Id.Create(dryRun.IdMap[$"candidate:{row.CandidateSourceId}"]), Title = row.Title,
-                Summary = row.Summary, IsActive = row.IsActive ?? true, SourceFileName = row.SourceFileName, SourceFileUrl = row.SourceFileUrl, IsDeleted = row.IsDeleted ?? false
+                Summary = row.Summary, IsActive = row.IsActive ?? true, SourceFileName = row.SourceFileName, SourceFileUrl = row.SourceFileUrl is null ? null : resumeUrls[row.SourceFileUrl], IsDeleted = row.IsDeleted ?? false
             }, row.CreatedAtUtc, row.UpdatedAtUtc)));
             context.Jobs.AddRange(export.Jobs.Select(row => Audit(new Job
             {
@@ -190,14 +211,6 @@ public static class RecruivaMigrationApplier
         return await context.Database.ExecuteSqlRawAsync(sql, [ids.ToArray(), marker], cancellationToken);
     }
 
-    private static IEnumerable<RecruivaMigrationProblem> ValidateApplyShape(RecruivaMigrationExport export)
-    {
-        foreach (var job in export.Jobs.Where(job => string.IsNullOrWhiteSpace(job.Description) || job.ExpirationDateUtc is null))
-            yield return new("collision", "job", job.SourceId, "Vaga sem descrição ou expiração não pode ser cortada com segurança.");
-        foreach (var row in export.Files.Where(file => string.IsNullOrWhiteSpace(file.SourceUrl)))
-            yield return new("orphan", "file", row.SourceId, "Arquivo sem URL de origem não pode ser copiado.");
-    }
-
     private static async Task<List<RecruivaMigrationProblem>> TargetCollisionProblemsAsync(ApplicationDbContext context, RecruivaMigrationExport export, RecruivaMigrationDryRunReport report, CancellationToken cancellationToken)
     {
         var problems = new List<RecruivaMigrationProblem>();
@@ -224,42 +237,39 @@ public static class RecruivaMigrationApplier
         return problems;
     }
 
-    private static async Task<List<RecruivaMigrationFileResult>> CopyFilesAsync(RecruivaMigrationExport export, Guid batch, string sourceRoot, string targetRoot, List<RecruivaMigrationProblem> problems, CancellationToken cancellationToken)
+    private static async Task CopyFilesAsync(RecruivaMigrationExport export, Guid batch, string sourceRoot, string targetRoot, List<RecruivaMigrationProblem> problems, List<RecruivaMigrationFileResult> results, CancellationToken cancellationToken)
     {
-        var results = new List<RecruivaMigrationFileResult>();
         foreach (var file in export.Files)
         {
-            var uploadPath = file.SourceUrl!.Split('?', '#')[0].TrimStart('/');
-            if (!uploadPath.StartsWith("uploads/", StringComparison.Ordinal) || uploadPath.Length == "uploads/".Length)
-            {
-                problems.Add(new("collision", "file", file.SourceId, "URL de arquivo fora do prefixo /uploads/."));
-                continue;
-            }
-            var relativeSource = uploadPath["uploads/".Length..];
-            var source = SafePath(sourceRoot, relativeSource);
-            var extension = Path.GetExtension(relativeSource);
+            var source = UploadReader.Resolve(sourceRoot, file.SourceUrl!);
+            var extension = Path.GetExtension(file.SourceUrl);
             var relativeTarget = $"recruiva/{batch:D}/{file.SourceId}{extension}";
             var target = SafePath(targetRoot, relativeTarget);
             if (source is null || target is null || !File.Exists(source)) { problems.Add(new("collision", "file", file.SourceId, "Arquivo físico ausente ou fora da raiz autorizada.")); continue; }
             await using var input = File.OpenRead(source);
             var hash = Convert.ToHexString(await SHA256.HashDataAsync(input, cancellationToken)).ToLowerInvariant();
-            if (hash != file.ContentHash || new FileInfo(source).Length != file.SizeBytes) { problems.Add(new("collision", "file", file.SourceId, "Hash/tamanho físico diverge da exportação.")); continue; }
+            if (!hash.Equals(file.ContentHash, StringComparison.OrdinalIgnoreCase) || new FileInfo(source).Length != file.SizeBytes) { problems.Add(new("collision", "file", file.SourceId, "Hash/tamanho físico diverge da exportação.")); continue; }
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-            var copied = false;
             if (File.Exists(target))
             {
                 await using var existing = File.OpenRead(target);
                 var existingHash = Convert.ToHexString(await SHA256.HashDataAsync(existing, cancellationToken)).ToLowerInvariant();
-                if (existingHash != file.ContentHash || existing.Length != file.SizeBytes)
+                if (!existingHash.Equals(file.ContentHash, StringComparison.OrdinalIgnoreCase) || existing.Length != file.SizeBytes)
                 {
                     problems.Add(new("collision", "file", file.SourceId, "Arquivo de destino já existe com conteúdo divergente."));
                     continue;
                 }
             }
-            else { File.Copy(source, target); copied = true; }
-            results.Add(new(file.SourceId, file.OwnerType, file.OwnerSourceId, source, target, $"/uploads/{relativeTarget.Replace('\\', '/')}", copied));
+            else
+            {
+                input.Position = 0;
+                await using var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                results.Add(new(file.SourceId, file.OwnerType, file.OwnerSourceId, source, target, $"/uploads/{relativeTarget}", true));
+                await input.CopyToAsync(output, cancellationToken);
+                continue;
+            }
+            results.Add(new(file.SourceId, file.OwnerType, file.OwnerSourceId, source, target, $"/uploads/{relativeTarget}", false));
         }
-        return results;
     }
 
     private static string? SafePath(string root, string relative)

@@ -31,7 +31,7 @@ public sealed class RecruivaMigrationApplierPostgresTests : IClassFixture<Postgr
         await File.WriteAllBytesAsync(Path.Combine(source.FullName, "logo.png"), content);
         var hash = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
         var export = Export(hash, content.Length);
-        var dry = (await new BuildRecruivaMigrationDryRunUseCase().ExecuteAsync(export)).Data!;
+        var dry = (await new BuildRecruivaMigrationDryRunUseCase(new UploadReader(source.FullName), "default").ExecuteAsync(export)).Data!;
         dry.CanConfirm.Should().BeTrue();
 
         var batch = Guid.NewGuid();
@@ -135,7 +135,7 @@ public sealed class RecruivaMigrationApplierPostgresTests : IClassFixture<Postgr
         await File.WriteAllBytesAsync(Path.Combine(source.FullName, "logo.png"), content);
         var hash = Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
         var export = Export(hash, content.Length);
-        var dry = (await new BuildRecruivaMigrationDryRunUseCase().ExecuteAsync(export)).Data!;
+        var dry = (await new BuildRecruivaMigrationDryRunUseCase(new UploadReader(source.FullName), "default").ExecuteAsync(export)).Data!;
         var applied = await RecruivaMigrationApplier.ApplyAsync(context, export, dry, source.FullName, target.FullName, Guid.NewGuid());
         applied.Applied.Should().BeTrue(string.Join(';', applied.Problems.Select(p => p.Message)));
 
@@ -179,13 +179,41 @@ public sealed class RecruivaMigrationApplierPostgresTests : IClassFixture<Postgr
         {
             Files = [baseExport.Files[0] with { SourceUrl = "https://arquivos.externo/uploads/logo.png" }]
         };
-        var dry = (await new BuildRecruivaMigrationDryRunUseCase().ExecuteAsync(export)).Data!;
+        var dry = (await new BuildRecruivaMigrationDryRunUseCase(new UploadReader(source.FullName), "default").ExecuteAsync(export)).Data!;
 
         var applied = await RecruivaMigrationApplier.ApplyAsync(context, export, dry, source.FullName, target.FullName, Guid.NewGuid());
 
         applied.Applied.Should().BeFalse();
         applied.Problems.Should().Contain(problem => problem.Entity == "file" && problem.Message.Contains("prefixo /uploads/"));
         (await context.Users.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task DryRunAndApplyRejectAlteredFilesAndStaleManifestsBeforeWriting()
+    {
+        await using var context = _database.CreateContext();
+        await context.Database.MigrateAsync();
+        var source = Directory.CreateTempSubdirectory();
+        var target = Directory.CreateTempSubdirectory();
+        var path = Path.Combine(source.FullName, "logo.png");
+        var bytes = "logo-original"u8.ToArray();
+        await File.WriteAllBytesAsync(path, bytes);
+        var export = Export(Convert.ToHexStringLower(SHA256.HashData(bytes)), bytes.Length);
+        var useCase = new BuildRecruivaMigrationDryRunUseCase(new UploadReader(source.FullName), "default");
+        var dry = (await useCase.ExecuteAsync(export)).Data!;
+        dry.Files.Single().Verified.Should().BeTrue();
+        var changed = export with { Jobs = [export.Jobs[0] with { Title = "Outra vaga" }] };
+        (await RecruivaMigrationApplier.ApplyAsync(context, changed, dry, source.FullName, target.FullName))
+            .Applied.Should().BeFalse();
+        await File.WriteAllTextAsync(path, "logo-alterado");
+        var mismatch = (await useCase.ExecuteAsync(export)).Data!;
+        mismatch.CanConfirm.Should().BeFalse();
+        mismatch.Files.Single().ActualHash.Should().NotBe(mismatch.Files.Single().ExpectedHash);
+        (await RecruivaMigrationApplier.ApplyAsync(context, export, dry, source.FullName, target.FullName))
+            .Applied.Should().BeFalse();
+        (await context.Users.AsNoTracking().CountAsync()).Should().Be(0);
+        target.GetFileSystemInfos().Should().BeEmpty();
+        (await File.ReadAllTextAsync(path)).Should().Be("logo-alterado");
     }
 
     private static RecruivaMigrationExport Export(string hash, int size) => new()
