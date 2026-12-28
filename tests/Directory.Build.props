@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Mantenha o build independente dos metadados Git e sem escrita em .agents. -->
+    <FluentAssertionsSkill>false</FluentAssertionsSkill>
+  </PropertyGroup>
+</Project>
