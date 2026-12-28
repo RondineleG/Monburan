@@ -70,6 +70,28 @@ public class JobRepositoryPostgresTests : IClassFixture<PostgresDatabase>
     }
 
     [Fact]
+    public async Task Search_HidesExpiredActiveJobBeforeBackgroundSweep_ButOwnerCanStillManageIt()
+    {
+        await using var context = _database.CreateContext();
+        await context.Database.MigrateAsync();
+        var advertiserId = await SeedAdvertiserAsync(context);
+        var marker = $"expiry-{Guid.NewGuid():N}";
+        var expiredId = await SeedJobAsync(context, advertiserId, title: marker);
+        var activeId = await SeedJobAsync(context, advertiserId, title: marker);
+        var expired = await context.Jobs.SingleAsync(job => job.Id == Id.Create(expiredId));
+        expired.ExpirationDate = DateTime.UtcNow.AddMinutes(-1);
+        await context.SaveChangesAsync();
+
+        var repository = new JobRepository(_database.ContextFactory);
+        var search = await repository.SearchAsync(searchTerm: marker);
+        search.Data!.Data.Select(job => job.Id.Value).Should().Equal(activeId);
+        var company = await repository.SearchPublicByAdvertiserAsync(advertiserId, 1, 10);
+        company.Data!.Data.Select(job => job.Id.Value).Should().Equal(activeId);
+        var owner = await repository.SearchAsync(advertiserId: advertiserId);
+        owner.Data!.Data.Select(job => job.Id.Value).Should().BeEquivalentTo([activeId, expiredId]);
+    }
+
+    [Fact]
     public async Task IncrementViewsAsync_OnRealDatabase_IncrementsAtomically()
     {
         await using var context = _database.CreateContext();
