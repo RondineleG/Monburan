@@ -7,12 +7,19 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-BASE parcial. [#130 integrado](https://github.com/RondineleG/Monburan/pull/130#issuecomment-8135697361). [Reconciliação #122](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8135701401) validada em bancada. |
-| Último SHA de código | `eb18d6826fd4a7642b1263e294bcda3fad33bb07` sobre `d884b608fd7e75910077c55367703256e7506025` |
-| Branch | `feat/integracao-himarshall-vagas-int` → `dev` |
+| Fase atual | MO-BASE parcial. [#122 integrado](https://github.com/RondineleG/Monburan/pull/122#issuecomment-8135991602) e [#133 integrado](https://github.com/RondineleG/Monburan/pull/133#issuecomment-8136045709) em dev. |
+| Último SHA de código | `0f5d81cafa9d6bb871c4d4988e4dd9c4df2e2caa` sobre `055e1c7a2bef8bb6019d5f3ca14fa69319686c94` |
+| Branch | `fix/vigencia-publica-e-dependencias` → `dev` |
 | Provider | Bancada local Windows · 28/12/2026 UTC |
-| Próxima ação | Conferir o [registro pós-merge](https://github.com/RondineleG/Gambs.Plan/issues/10), reconciliar #133/#134 e validar vigência da busca pública antes do processamento periódico. |
+| Próxima ação | Conferir o [checkpoint pós-merge](https://github.com/RondineleG/Gambs.Plan/issues/10), validar imagem de baixa confiança, matching e candidatura. |
 | Bloqueios | GitHub Actions com bloqueio por faturamento. O mantenedor aceita evidências locais nesse caso. #127 (imagem) e #129 (consentimento) continuam pendentes. |
+
+## Vigência e dependências
+
+- [x] Após #122 (`c35da65`), 99 testes e o contrato vivo passaram. Após #133 (`055e1c7`), 15 testes passaram. [Atribuição](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8136047742).
+- [x] A busca pública e as listagens de ativas exigem prazo futuro. O anunciante conserva a visão administrativa. Regressão em PostgreSQL antes da varredura de expiração.
+- [x] #137 substituiu #134. As três versões de Serilog foram reaplicadas sobre #133 em `677ebea`, com System.Text.Json 11.0.1 para resolver dois NU1903. Auditoria transitiva sem alertas nos dez projetos da solução.
+- Release sem erros ou avisos. Passaram 1.509 testes unitários, 315 de API, 87 de integração e 102 em Chromium, sem saltos. Reversão pelo PR, sem alteração de esquema.
 
 ## Convergência do #122
 
