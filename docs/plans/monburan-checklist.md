@@ -7,12 +7,19 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-BASE · M01 a M07 homologados em laboratório. [#144 integrado](https://github.com/RondineleG/Monburan/pull/144#issuecomment-8147373720) e [atribuição da correção móvel](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147378345). |
-| Último SHA de código | `83d243911d7173a5fde42df21b2009d511acec99` sobre `414ad3dfd9ec449a58448eefbfe31271af56271f` |
-| Branch | `fix/mo-base-confirmacao-mobile` → `dev` |
-| Provider | Bancada local Windows · 28/12/2026 UTC |
-| Próxima ação | [Aceite e checkpoint](https://github.com/RondineleG/Gambs.Plan/issues/10) vinculam o SHA integrado ao smoke. Consultar a fila antes de atribuir MO-GA, HI-MO ou MO-MIGRAR. |
-| Bloqueios | Os 18 checks remotos dos PRs #141 a #143 pararam por faturamento. Exceção local limitada à homologação. O vínculo consentido depende da [#129](https://github.com/RondineleG/Monburan/issues/129). Produção permanece bloqueada. |
+| Fase atual | MO-GA · Perfil de visão homologado em laboratório. [MO-BASE aceito](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147597347) e [atribuição do consumidor](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147874324). |
+| Último SHA de código | `828d907cd6c30fad12a70eaedd1301d0b235dcfc` sobre `b89c39919f181b898d05bd90a2ddd934fb8870b4` |
+| Branch | `feat/mo-ga-extracao` → `dev` |
+| Provider | Laboratório local Windows · 28/12/2026 UTC |
+| Próxima ação | Conferir o SHA integrado, smoke e aceite na [Issue #10](https://github.com/RondineleG/Gambs.Plan/issues/10). Consultar a fila antes de atribuir MO-MIGRAR ou HI-MO. |
+| Bloqueios | A homologação local não libera produção. O vínculo entre produtos depende da [#129](https://github.com/RondineleG/Monburan/issues/129). |
+
+## MO-GA · [Ativação, ensaios e reversão](../MO-GA.md)
+
+- [x] **Dependências e reserva** · [GA-MIN](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8098217453) e MO-BASE aceitos. Preflight 1.1.5 sem gates pendentes. [Checkpoint do gateway](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147870056).
+- [x] **A10** · [Gateway #6](https://github.com/RondineleG/AiGatewayMultiProvider/pull/6#issuecomment-8147869244) em main `0af1e909b5e48b945a234c4f6eb2ef0d59ad1379`. 56 testes e smoke com Qwen3-VL. Perfil dedicado sem fallback e flag `gateway-rascunho-vaga` desligada por padrão no consumidor.
+- [x] **M03** · PostgreSQL 16 sem provedor padrão, perfil restrito a admin e uma inferência de 569 tokens para dois pedidos. Imagem sintética, campos incertos e decisão humana obrigatória. Reversão confirmada com Local M03 sem consumo adicional no gateway.
+- [x] **Regressão** · Release com Android, 1.539 testes unitários, 316 de API, 94 de integração e 102 E2E web. Duas jornadas reais adicionais, com e sem gateway. Auditoria transitiva de dez projetos, Actionlint e scripts de CI. Sem alteração de esquema ou contrato público. G7 e smoke do merge ficam no PR e na Issue #10.
 
 ## MO-BASE · [Matriz, reprodução e reversão](../MO-BASE.md)
 
@@ -70,7 +77,7 @@
 - [x] **MO-BASE** — vaga por imagem, revisão, matching, candidatura e contrato web/mobile (deps: ADR-ESCOPO). Aceite: baixa confiança ou vaga encerrada bloqueia avanço
 - [ ] **MO-MIGRAR** — dry-run de dados e arquivos Recruiva com mapa de IDs e versão (deps: MO-BASE, CONTRATOS; repo `Recruiva`)
 - [ ] **HI-MO** — consulta de vagas com vínculo e consentimento revogável (deps: HI-BASE, MO-BASE, CONTRATOS) — compartilhada com HiMarshall
-- [ ] **MO-GA** — adapter de extração multimodal por configuração (deps: MO-BASE, GA-MIN)
+- [x] **MO-GA** — adapter de extração multimodal por configuração (deps: MO-BASE, GA-MIN)
 - [ ] **HI-MO-STATUS** — sincronização mínima de status (deps: HI-MO, CONTRATOS)
 
 ## Convenções
