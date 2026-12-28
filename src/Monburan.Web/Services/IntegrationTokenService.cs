@@ -15,9 +15,10 @@ namespace Monburan.Web.Services;
 /// </summary>
 public sealed class IntegrationTokenService(IIntegrationTokenRepository repository, TimeProvider timeProvider)
 {
+    public const string ConsentScope = "jobs.read";
     public const string JobsScope = "jobs:read";
     public const string ReadinessScope = "readiness:read";
-    private static readonly string[] AllowedScopes = [JobsScope, ReadinessScope];
+    private static readonly string[] AllowedScopes = [JobsScope, ReadinessScope, ConsentScope];
 
     public Task<IReadOnlyList<IntegrationToken>> ListAsync(Guid userId, CancellationToken cancellationToken) =>
         repository.ListByUserIdAsync(userId, cancellationToken);
@@ -114,6 +115,7 @@ public sealed class IntegrationTokenService(IIntegrationTokenRepository reposito
             .Distinct(StringComparer.Ordinal)
             .Order()
             .ToArray();
+        if (scopes.Contains(ConsentScope) && scopes.Contains(JobsScope)) return null;
         return scopes.Length > 0 && scopes.All(AllowedScopes.Contains) ? string.Join(' ', scopes) : null;
     }
 

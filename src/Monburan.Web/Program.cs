@@ -517,6 +517,13 @@ builder.Services.AddHostedService<JobExpirationBackgroundService>();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlagService>();
 builder.Services.AddScoped<FeatureFlagAdminService>();
 builder.Services.AddScoped<IntegrationTokenService>();
+builder.Services.AddScoped<ConsentedJobs>();
+builder.Services.AddHttpClient(nameof(ConsentedJobs), client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(5);
+    client.MaxResponseContentBufferSize = 4096;
+}).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() =>
+    new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 // Retenção das imagens de sugestões encerradas (Evidence:RetentionDays, padrão 90 dias; 0 desliga)
 builder.Services.AddHostedService<EvidenceRetentionBackgroundService>();
 

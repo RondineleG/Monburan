@@ -7,12 +7,19 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-MIGRAR · M08 homologado em laboratório. [MO-GA aceito](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8148134190) e [atribuição de M08](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8148533923). |
-| Último SHA de código | `3cfdfe6ee8d8e1e1d2c12a0ff131c274bee131c5` sobre `764526d3ac2028a0c1fd7bb948dc7c52922143c0` |
-| Branch | `feat/mo-migrar-reconciliacao` → `dev` |
+| Fase atual | MO-129 · produtor de HI-MO. [Atribuição](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8149413414) e [publicação 1.1.6](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8149366633). |
+| Último SHA de código | `8ce19ddf2bf3b03fa0971d9835e6601471cf4217` sobre `ef309b720f340aa9244ab5028c0521b8fe780546` |
+| Branch | `feat/hi-mo-consentimento` → `dev` |
 | Provider | Windows, PostgreSQL 16 e Docker locais · 28/12/2026 UTC |
-| Próxima ação | Conferir o merge e o smoke na [Issue #10](https://github.com/RondineleG/Gambs.Plan/issues/10) e reconsultar a fila. |
-| Bloqueios | Sem autorização de corte real. A integração consentida com HiMarshall continua separada na [#129](https://github.com/RondineleG/Monburan/issues/129). |
+| Próxima ação | Fixar o merge no teste HTTP de HiMarshall e anexar o smoke dos dois produtos ao [gate #129](https://github.com/RondineleG/Monburan/issues/129). |
+| Limites | Ativação desligada. Status de candidatura pertence a HI-MO-STATUS. [M08 aceito em laboratório](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8148809609), sem corte real. |
+
+## MO-129 · [Contrato consentido M09 / H07](../HI-MO.md)
+
+- [x] Preflight 1.1.6 com CONTRATOS, MO-BASE e HI-BASE reconfirmados.
+- [x] Vínculo pessoal, serviço distinto por direção, introspecção por leitura, cursor protegido e projeção mínima.
+- [x] Upgrade dos históricos dev e legado, restauração de cópia PostgreSQL e isolamento da prontidão.
+- A comprovação cruzada e os SHAs integrados ficam no gate #129 e no [checkpoint do programa](https://github.com/RondineleG/Gambs.Plan/issues/10).
 
 ## MO-MIGRAR · [Ensaio M08, hashes e restauração](../auditorias/mo-migrar/M08.md)
 

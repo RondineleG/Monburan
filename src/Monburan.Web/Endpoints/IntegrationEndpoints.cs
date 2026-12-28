@@ -20,6 +20,7 @@ namespace Monburan.Web.Endpoints;
 /// </summary>
 public static class IntegrationEndpoints
 {
+    internal const string ConsentFeature = "integracao-himarshall-consentimento";
     internal const string Feature = "integracao-himarshall";
     private const string InternationalFeedFeature = "integracao-himarshall-feed-internacional";
     private const string InternationalJobsFeature = "vagas-internacionais";
@@ -46,6 +47,7 @@ public static class IntegrationEndpoints
 
         group.MapPost("/tokens", async (
             CreateIntegrationTokenRequest request,
+            IFeatureFlags flags,
             HttpContext http,
             IntegrationTokenService tokens,
             ICurrentUserHelper currentUser,
@@ -55,11 +57,16 @@ public static class IntegrationEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Perfil de candidato necessário");
 
             http.Response.Headers.CacheControl = "no-store";
+            if (request.Scopes?.Any(s => string.Equals(s?.Trim(), IntegrationTokenService.ConsentScope,
+                    StringComparison.OrdinalIgnoreCase)) == true &&
+                !await flags.IsEnabledAsync(ConsentFeature, http.User, cancellationToken))
+                return IntegrationProblem(StatusCodes.Status403Forbidden, "jobs_disabled");
+
             var (token, secret, error) = await tokens.CreateAsync(
                 userId,
                 candidateId,
                 request.Name,
-                request.Scopes,
+                request.Scopes ?? [],
                 request.ExpiresInDays,
                 http.User.Identity?.Name ?? userId.ToString("D"),
                 cancellationToken);
@@ -124,6 +131,7 @@ public static class IntegrationEndpoints
             IFeatureFlags flags,
             ISubscriptionRepository subscriptions,
             SearchJobsUseCase useCase,
+            ConsentedJobs consentedJobs,
             CancellationToken cancellationToken,
             int? page = null,
             int? size = null,
@@ -149,10 +157,21 @@ public static class IntegrationEndpoints
             var principal = await IntegrationPrincipalAsync(context, token.UserId, cancellationToken);
             if (!await flags.IsEnabledAsync(Feature, principal, cancellationToken))
                 return Results.NotFound();
-            if (!IntegrationTokenService.GrantedScopes(token).Contains(IntegrationTokenService.JobsScope))
+            var strict = token.ScopeList.Contains(IntegrationTokenService.ConsentScope);
+            if (!strict && (ConsentedJobs.Requested(http.Request) || !token.ScopeList.Contains(IntegrationTokenService.JobsScope)))
                 return IntegrationProblem(StatusCodes.Status403Forbidden, "scope_missing");
 
             var internationalOnly = await flags.IsEnabledAsync(InternationalFeedFeature, principal, cancellationToken);
+            if (strict && (!internationalOnly || !await flags.IsEnabledAsync(ConsentFeature, principal, cancellationToken)))
+                return IntegrationProblem(StatusCodes.Status403Forbidden, "jobs_disabled");
+            if (strict && !await context.Candidates.AsNoTracking().AnyAsync(candidate =>
+                    candidate.Id == Id.Create(token.CandidateId) && !candidate.IsDeleted &&
+                    context.Users.Any(user => user.Id == token.UserId && user.IsActive && user.Email == candidate.Email),
+                    cancellationToken))
+                return IntegrationProblem(StatusCodes.Status403Forbidden, "holder_invalid");
+            if (strict && !consentedJobs.Authenticated(http.Request))
+                return IntegrationProblem(StatusCodes.Status401Unauthorized, "service_invalid");
+
             if (internationalOnly)
             {
                 var subscription = await subscriptions.GetActiveByCandidateIdAsync(Id.Create(token.CandidateId), cancellationToken);
@@ -161,6 +180,9 @@ public static class IntegrationEndpoints
                 if (!await flags.IsEnabledAsync(InternationalJobsFeature, principal, cancellationToken))
                     return IntegrationProblem(StatusCodes.Status403Forbidden, "jobs_disabled");
             }
+
+            if (strict)
+                return await consentedJobs.ReadAsync(http.Request, secret!, cancellationToken);
 
             await tokens.MarkUsedAsync(token, cancellationToken);
 
