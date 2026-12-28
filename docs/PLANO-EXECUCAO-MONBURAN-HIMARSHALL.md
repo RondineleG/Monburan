@@ -1,6 +1,6 @@
 # Plano de execução Monburan e HiMarshall
 
-> Atualização de 28/12/2026 UTC. [#130](https://github.com/RondineleG/Monburan/pull/130#issuecomment-8135697361) e [#122](https://github.com/RondineleG/Monburan/pull/122#issuecomment-8135991602) entraram em dev. O smoke com HiMarshall confirma o feed legado sob flag. A aceitação de M03 ainda depende de #129. Ver [ledger](plans/monburan-checklist.md) para a vigência, o histórico de migração e as restrições. Produção continua bloqueada.
+> Atualização de 28/12/2026 UTC. [#130](https://github.com/RondineleG/Monburan/pull/130#issuecomment-8135697361) e [#122](https://github.com/RondineleG/Monburan/pull/122#issuecomment-8135991602) entraram em dev. O smoke com HiMarshall confirma o feed legado sob flag. O ensaio com vagas identificou espaços de preenchimento no país, corrigidos em `0b3a367`. M03 aguarda #127 e a consulta consentida HI-MO aguarda #129. Ver [ledger](plans/monburan-checklist.md) para a vigência, o histórico de migração e as restrições. Produção continua bloqueada.
 
 **Estado inicial: NO-GO para produção.** Este plano cobre o fechamento do Monburan #122, do contrato HI-MO e do M03, a homologação de MO-BASE e MO-MIGRAR e a promoção do candidato final. A execução segue a ordem das etapas abaixo. As tarefas de preparação podem ser registradas enquanto houver uma dependência aberta. O aceite de uma etapa exige as evidências indicadas antes de iniciar a implementação da etapa seguinte.
 

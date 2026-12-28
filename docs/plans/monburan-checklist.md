@@ -7,12 +7,19 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-BASE parcial. [#122 integrado](https://github.com/RondineleG/Monburan/pull/122#issuecomment-8135991602) e [#133 integrado](https://github.com/RondineleG/Monburan/pull/133#issuecomment-8136045709) em dev. |
-| Último SHA de código | `0f5d81cafa9d6bb871c4d4988e4dd9c4df2e2caa` sobre `055e1c7a2bef8bb6019d5f3ca14fa69319686c94` |
-| Branch | `fix/vigencia-publica-e-dependencias` → `dev` |
+| Fase atual | MO-BASE parcial. [#138 em dev](https://github.com/RondineleG/Monburan/pull/138#issuecomment-8136216531) após #122, #130 e #133. [Atribuição do teste com vagas](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8136443286). |
+| Último SHA de código | `0b3a3673ed3539322b3fcb3da41890fa015ff6d0` sobre `d1f1d89a2dbd01a083434bf24429cc4cef605a07` |
+| Branch | `fix/pais-feed-internacional` → `dev` |
 | Provider | Bancada local Windows · 28/12/2026 UTC |
 | Próxima ação | Conferir o [checkpoint pós-merge](https://github.com/RondineleG/Gambs.Plan/issues/10), validar imagem de baixa confiança, matching e candidatura. |
 | Bloqueios | GitHub Actions com bloqueio por faturamento. O mantenedor aceita evidências locais nesse caso. #127 (imagem) e #129 (consentimento) continuam pendentes. |
+
+## Projeção do país para HiMarshall
+
+- [x] Release sem erros ou avisos, 1.509 unitários, 315 de API, 87 de integração e 102 em Chromium. Nenhuma falha ou salto.
+- [x] O PostgreSQL completa `LocationCountry` até cinco caracteres. O teste com vaga internacional ativa falhou em dev ao comparar o país recebido com `PT`. O feed sob flag remove os espaços finais. A regressão de API exige `ES` com a entrada preenchida até cinco posições.
+- [x] Ensaio HTTP local com HiMarshall, bancos PostgreSQL 16 e 18.7 descartáveis. Página vazia e três vagas sintéticas, das quais só a de Lisboa chegou, com ID, título, país, empresa e link corretos. Revogação bloqueou prontidão e vagas. Reversão pelo PR, sem migration. O exercício do feed legado não concede aceite do contrato #129.
+- [x] #137 encerrado por equivalência das três dependências em #138. [Smoke de #122](https://github.com/RondineleG/Monburan/pull/122#issuecomment-8135991602) e [smoke de #133](https://github.com/RondineleG/Monburan/pull/133#issuecomment-8136045709).
 
 ## Vigência e dependências
 
