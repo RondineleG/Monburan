@@ -142,7 +142,6 @@ else if (_job is not null)
         {
             await Api.ApplyAsync(Id, _notes, _resumeId);
             _success = true;
-            Toast.ShowSuccess("A empresa já pode ver sua candidatura.", "Candidatura enviada");
         }
         catch (ApiException ex)
         {
