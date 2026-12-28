@@ -21,6 +21,15 @@ Fora de `/api`, também anônimos: `GET /robots.txt`, `GET /sitemap.xml`, `GET /
 
 As rotas `/api/v1/**` exigem `Authorization: Bearer` (policy `ApiBearer`), exceto as marcadas como anônimas na tabela abaixo. `/api/auth/*` é anônimo. As respostas são ProblemDetails; a API nunca redireciona para login em cookie.
 
+### Integração HiMarshall
+
+- `POST /api/v1/integrations/tokens` usa o JWT de candidato. A resposta de emissão mantém `id` e inclui o mesmo identificador em `value` para compatibilidade com o cliente anterior. O token em claro só aparece na emissão.
+- `GET /api/v1/integrations/token-info` usa o token de integração `mbi_` e retorna apenas `scopes`. A validação confere a conta ativa, o perfil de candidato vinculado e a flag `integracao-himarshall`.
+- `GET /api/v1/integrations/readiness-summary` exige o escopo `readiness:read`. O resumo usa o perfil e a assinatura ativa do titular e conta currículos. `hasInternationalJobs` indica o direito previsto no plano ativo. A leitura do resumo independe da liberação de vagas.
+- As duas leituras usam `Cache-Control: no-store`. Credencial inválida, expirada ou revogada retorna `401` com `token_invalid`. A flag desativada ou a falta de escopo para o resumo retornam `403`.
+
+`GET /api/v1/integrations/jobs` mantém o formato de sucesso da `dev` com a flag `integracao-himarshall-feed-internacional` desligada. Para os grupos habilitados, a resposta filtra vagas internacionais vigentes antes da paginação e também inclui o envelope `data` esperado pelo HiMarshall. Um token inválido, vencido ou revogado retorna `401 token_invalid`. Um token ativo sem `jobs:read` retorna `403 scope_missing`. No modo internacional, a falta de direito no plano retorna `403 jobs_plan_required`, e a flag `vagas-internacionais` desligada para o titular retorna `403 jobs_disabled`. Nenhuma das recusas de vagas impede a leitura da prontidão com o escopo correto. O contrato de consulta consentida com `X-Consent-Id`, introspecção e paginação por cursor continua em [HI-MO #129](https://github.com/RondineleG/Monburan/issues/129).
+
 ## Endpoints `/api/v1`
 
 | Método | Endpoint | Auth | Descrição |

@@ -39,7 +39,8 @@ public class SearchJobsUseCase : IUseCase<ListJobsRequest, ListJobsResponse>
             contractType: ParseEnum<EContractType>(request.ContractType),
             salaryPeriod: ParseEnum<ESalaryPeriod>(request.SalaryPeriod),
             publishedWithinDays: request.PublishedWithinDays is > 0 ? request.PublishedWithinDays : null,
-            cancellationToken: cancellationToken);
+            cancellationToken: cancellationToken,
+            internationalOnly: request.InternationalOnly);
 
         if (result.Status != EResultStatus.Success || result.Data is null)
             return RequestResult<ListJobsResponse>.FromResult(result);

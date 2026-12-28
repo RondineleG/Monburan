@@ -13,7 +13,8 @@ public interface IJobSubmissionRepository
     /// <summary>Carrega a sugestão com evidências e histórico.</summary>
     Task<RequestResult<JobSubmission>> GetByIdAsync(Id id, CancellationToken cancellationToken = default);
 
-    Task<RequestResult<JobSubmission>> UpdateAsync(JobSubmission submission, CancellationToken cancellationToken = default);
+    /// <summary>Persiste a decisão e, quando houver aprovação, a vaga publicada na mesma unidade de trabalho.</summary>
+    Task<RequestResult<JobSubmission>> CommitDecisionAsync(JobSubmission submission, Job? publishedJob, CancellationToken cancellationToken = default);
 
     /// <summary>Grava somente os campos do rascunho, preservando decisões feitas enquanto a IA respondia.</summary>
     Task<RequestResult<JobSubmission>> SaveAiDraftAsync(JobSubmission submission, CancellationToken cancellationToken = default);
