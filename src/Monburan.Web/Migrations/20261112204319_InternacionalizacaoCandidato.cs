@@ -16,7 +16,9 @@ namespace Monburan.Web.Migrations
                 name: "InterestedCountries",
                 table: "CareerProfiles",
                 type: "text[]",
-                nullable: false);
+                nullable: false,
+                defaultValueSql: "ARRAY[]::text[]");
+            migrationBuilder.Sql("""ALTER TABLE "CareerProfiles" ALTER COLUMN "InterestedCountries" DROP DEFAULT;""");
 
             migrationBuilder.AddColumn<string>(
                 name: "Mobility",

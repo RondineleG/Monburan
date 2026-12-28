@@ -249,7 +249,7 @@ public class MercadoPagoBillingServiceTests : IDisposable
         var subscription = NewSubscription(advertiser, plan);
         await SeedAsync(advertiser, plan, subscription);
         _handler.Enqueue(_ => Task.FromResult(Json(HttpStatusCode.OK,
-            $"{{\"id\":\"PAY-1\",\"status\":\"approved\",\"preapproval_id\":\"PRE-1\",\"transaction_amount\":{plan.Price},\"currency_id\":\"BRL\"}}")));
+            $"{{\"id\":\"PAY-1\",\"status\":\"approved\",\"preapproval_id\":\"PRE-1\",\"transaction_amount\":{System.Text.Json.JsonSerializer.Serialize(plan.Price)},\"currency_id\":\"BRL\"}}")));
         _handler.Enqueue(_ => Task.FromResult(Json(HttpStatusCode.OK,
             $"{{\"id\":\"PRE-1\",\"external_reference\":\"{subscription.Id.Value}\",\"status\":\"authorized\"}}")));
 
@@ -298,7 +298,7 @@ public class MercadoPagoBillingServiceTests : IDisposable
         subscription.PaymentId = "mp-preapproval:PRE-1";
         await SeedAsync(advertiser, plan, subscription);
         _handler.Enqueue(_ => Task.FromResult(Json(HttpStatusCode.OK,
-            $"{{\"id\":\"PAY-1\",\"status\":\"approved\",\"preapproval_id\":\"PRE-1\",\"transaction_amount\":{plan.Price},\"currency_id\":\"BRL\"}}")));
+            $"{{\"id\":\"PAY-1\",\"status\":\"approved\",\"preapproval_id\":\"PRE-1\",\"transaction_amount\":{System.Text.Json.JsonSerializer.Serialize(plan.Price)},\"currency_id\":\"BRL\"}}")));
         _handler.Enqueue(_ => Task.FromResult(Json(HttpStatusCode.OK,
             $"{{\"id\":\"PRE-1\",\"external_reference\":\"{subscription.Id.Value}\",\"status\":\"authorized\"}}")));
         _handler.Enqueue(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));

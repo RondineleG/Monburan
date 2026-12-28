@@ -14,9 +14,6 @@ namespace Monburan.Web.Services;
 /// </summary>
 public interface IIntegrationReadinessService
 {
-    /// <summary>Resolve o candidato dono do usuário (mesmo vínculo por e-mail usado no JWT).</summary>
-    Task<Candidate?> ResolveCandidateAsync(Guid userId, CancellationToken cancellationToken = default);
-
     /// <summary>Resumo consentido: quem é, o que procura e o que já preencheu.</summary>
     Task<IntegrationReadinessSummary?> BuildSummaryAsync(Guid candidateId, CancellationToken cancellationToken = default);
 }
@@ -43,22 +40,6 @@ public sealed class IntegrationReadinessService(
     ICareerProfileRepository profiles,
     ISubscriptionRepository subscriptions) : IIntegrationReadinessService
 {
-    public async Task<Candidate?> ResolveCandidateAsync(Guid userId, CancellationToken cancellationToken = default)
-    {
-        await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        var email = await context.Users
-            .Where(u => u.Id == userId && u.IsActive)
-            .Select(u => u.Email)
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (string.IsNullOrEmpty(email))
-            return null;
-
-        return await context.Candidates
-            .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Email == email && !c.IsDeleted, cancellationToken);
-    }
-
     public async Task<IntegrationReadinessSummary?> BuildSummaryAsync(Guid candidateId, CancellationToken cancellationToken = default)
     {
         var candidateKey = Id.Create(candidateId);

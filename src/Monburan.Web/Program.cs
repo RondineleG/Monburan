@@ -337,7 +337,6 @@ builder.Services.AddScoped<ISavedJobRepository, SavedJobRepository>();
 builder.Services.AddScoped<IJobAlertRepository, JobAlertRepository>();
 builder.Services.AddScoped<ICareerProfileRepository, CareerProfileRepository>();
 builder.Services.AddScoped<IIntegrationTokenRepository, IntegrationTokenRepository>();
-builder.Services.AddScoped<IIntegrationTokenService, IntegrationTokenService>();
 builder.Services.AddScoped<IIntegrationReadinessService, IntegrationReadinessService>();
 builder.Services.AddScoped<ICandidateLanguageRepository, CandidateLanguageRepository>();
 builder.Services.AddScoped<IResumeVariantRepository, ResumeVariantRepository>();
@@ -371,6 +370,7 @@ builder.Services.AddScoped<UpdateJobUseCase>();
 builder.Services.AddScoped<DeleteJobUseCase>();
 builder.Services.AddScoped<SearchJobsUseCase>();
 builder.Services.AddScoped<ChangeJobStatusUseCase>();
+builder.Services.AddScoped<ListJobRevisionsUseCase>();
 builder.Services.AddScoped<SaveJobUseCase>();
 builder.Services.AddScoped<UnsaveJobUseCase>();
 builder.Services.AddScoped<ListSavedJobsUseCase>();
@@ -498,6 +498,7 @@ builder.Services.AddScoped<LocalAdCampaignService>();
 // Registrar CurrentUserHelper
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CircuitUserAccessor>();
+builder.Services.AddScoped<Monburan.Core.Interfaces.Services.ICurrentPrincipalAccessor, CurrentUserPrincipalAccessor>();
 builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler, UserCircuitHandler>());
 builder.Services.AddScoped<CurrentUserHelper>();
 builder.Services.AddScoped<ICurrentUserHelper>(services =>
@@ -512,6 +513,7 @@ builder.Services.AddHostedService<JobExpirationBackgroundService>();
 // Feature flags por grupo de acesso (docs/FEATURE-FLAGS.md)
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlagService>();
 builder.Services.AddScoped<FeatureFlagAdminService>();
+builder.Services.AddScoped<IntegrationTokenService>();
 // Retenção das imagens de sugestões encerradas (Evidence:RetentionDays, padrão 90 dias; 0 desliga)
 builder.Services.AddHostedService<EvidenceRetentionBackgroundService>();
 

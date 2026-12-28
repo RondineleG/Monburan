@@ -18,7 +18,7 @@ namespace Monburan.Web.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.15")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -695,6 +695,9 @@ namespace Monburan.Web.Migrations
                     b.Property<Guid?>("ResumeId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ResumeSnapshotJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTime?>("SelectedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -715,6 +718,12 @@ namespace Monburan.Web.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime?>("ViewedAt")
                         .HasColumnType("timestamp with time zone");
@@ -746,6 +755,10 @@ namespace Monburan.Web.Migrations
                     b.Property<Guid>("Id")
                         .HasMaxLength(36)
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ActorUserId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<Guid>("ApplicationId")
                         .HasColumnType("uuid");
@@ -802,10 +815,19 @@ namespace Monburan.Web.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
                     b.HasIndex("ApplicationId")
                         .HasDatabaseName("IX_ApplicationStatusHistory_ApplicationId");
+
+                    b.HasIndex("ApplicationId", "Version")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ApplicationStatusHistory_ApplicationId_Version");
 
                     b.HasIndex("TenantId", "Id")
                         .IsUnique();
@@ -1163,6 +1185,9 @@ namespace Monburan.Web.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("CandidateId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1197,8 +1222,10 @@ namespace Monburan.Web.Migrations
 
                     b.Property<string>("Prefix")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("");
 
                     b.Property<Guid?>("RequestId")
                         .HasColumnType("uuid");
@@ -1209,6 +1236,7 @@ namespace Monburan.Web.Migrations
                     b.Property<string>("Scopes")
                         .IsRequired()
                         .HasMaxLength(500)
+                        .IsUnicode(false)
                         .HasColumnType("character varying(500)");
 
                     b.Property<string>("TenantId")
@@ -1219,6 +1247,7 @@ namespace Monburan.Web.Migrations
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(64)
+                        .IsUnicode(false)
                         .HasColumnType("character varying(64)");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -1234,19 +1263,21 @@ namespace Monburan.Web.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CandidateId")
+                        .HasDatabaseName("IX_IntegrationTokens_CandidateId");
+
                     b.HasIndex("RequestId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_IntegrationTokens_RequestId");
+                        .IsUnique();
 
                     b.HasIndex("TokenHash")
                         .IsUnique()
-                        .HasDatabaseName("IX_IntegrationTokens_TokenHash");
-
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("IX_IntegrationTokens_UserId");
+                        .HasDatabaseName("UX_IntegrationTokens_TokenHash");
 
                     b.HasIndex("TenantId", "Id")
                         .IsUnique();
+
+                    b.HasIndex("UserId", "RevokedAt")
+                        .HasDatabaseName("IX_IntegrationTokens_UserId_RevokedAt");
 
                     b.ToTable("IntegrationTokens", (string)null);
                 });
@@ -1353,6 +1384,9 @@ namespace Monburan.Web.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasDefaultValue("Direct");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("RemoteScope")
                         .HasMaxLength(20)
@@ -1515,6 +1549,83 @@ namespace Monburan.Web.Migrations
                         .IsUnique();
 
                     b.ToTable("JobAlerts", (string)null);
+                });
+
+            modelBuilder.Entity("Monburan.Core.Entities.JobRevision", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("ActorId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeletedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId", "Revision")
+                        .IsUnique()
+                        .HasDatabaseName("UX_JobRevisions_JobId_Revision");
+
+                    b.HasIndex("TenantId", "Id")
+                        .IsUnique();
+
+                    b.ToTable("JobRevisions", (string)null);
                 });
 
             modelBuilder.Entity("Monburan.Core.Entities.JobSubmission", b =>
@@ -1930,6 +2041,12 @@ namespace Monburan.Web.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<Guid?>("JobAlertId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -1966,6 +2083,11 @@ namespace Monburan.Web.Migrations
                         .HasColumnType("character varying(100)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("JobAlertId", "JobId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Notifications_JobAlertId_JobId")
+                        .HasFilter("\"JobAlertId\" IS NOT NULL AND \"JobId\" IS NOT NULL");
 
                     b.HasIndex("RecipientId", "Type")
                         .HasDatabaseName("IX_Notifications_RecipientId_Type");
@@ -2714,6 +2836,9 @@ namespace Monburan.Web.Migrations
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("MigrationBatchId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -2753,6 +2878,9 @@ namespace Monburan.Web.Migrations
 
                     b.HasIndex("IsActive")
                         .HasDatabaseName("IX_Users_IsActive");
+
+                    b.HasIndex("MigrationBatchId")
+                        .HasDatabaseName("IX_Users_MigrationBatchId");
 
                     b.HasIndex("NormalizedEmail")
                         .IsUnique()
@@ -2919,7 +3047,7 @@ namespace Monburan.Web.Migrations
 
                             b1.HasKey("JobId");
 
-                            b1.ToTable("Jobs", (string)null);
+                            b1.ToTable("Jobs");
 
                             b1.WithOwner()
                                 .HasForeignKey("JobId");
@@ -2956,7 +3084,7 @@ namespace Monburan.Web.Migrations
 
                             b1.HasKey("JobId");
 
-                            b1.ToTable("Jobs", (string)null);
+                            b1.ToTable("Jobs");
 
                             b1.WithOwner()
                                 .HasForeignKey("JobId");
@@ -2983,7 +3111,7 @@ namespace Monburan.Web.Migrations
 
                             b1.HasKey("JobId");
 
-                            b1.ToTable("Jobs", (string)null);
+                            b1.ToTable("Jobs");
 
                             b1.WithOwner()
                                 .HasForeignKey("JobId");
@@ -3035,7 +3163,7 @@ namespace Monburan.Web.Migrations
 
                             b1.HasKey("JobId");
 
-                            b1.ToTable("Jobs", (string)null);
+                            b1.ToTable("Jobs");
 
                             b1.WithOwner()
                                 .HasForeignKey("JobId");
@@ -3070,7 +3198,7 @@ namespace Monburan.Web.Migrations
 
                             b1.HasKey("JobId");
 
-                            b1.ToTable("Jobs", (string)null);
+                            b1.ToTable("Jobs");
 
                             b1.WithOwner()
                                 .HasForeignKey("JobId");
@@ -3110,7 +3238,7 @@ namespace Monburan.Web.Migrations
 
                             b1.HasKey("JobId");
 
-                            b1.ToTable("Jobs", (string)null);
+                            b1.ToTable("Jobs");
 
                             b1.WithOwner()
                                 .HasForeignKey("JobId");
@@ -3143,6 +3271,17 @@ namespace Monburan.Web.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Monburan.Core.Entities.JobRevision", b =>
+                {
+                    b.HasOne("Monburan.Core.Entities.Job", "Job")
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Job");
+                });
+
             modelBuilder.Entity("Monburan.Core.Entities.JobSubmissionEvidence", b =>
                 {
                     b.HasOne("Monburan.Core.Entities.JobSubmission", "Submission")
@@ -3172,53 +3311,6 @@ namespace Monburan.Web.Migrations
                         .HasForeignKey("CandidateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.OwnsMany("Monburan.Core.Enums.Education", "EducationHistory", b1 =>
-                        {
-                            b1.Property<int>("Id")
-                                .ValueGeneratedOnAdd()
-                                .HasColumnType("integer");
-
-                            NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b1.Property<int>("Id"));
-
-                            b1.Property<string>("Course")
-                                .IsRequired()
-                                .HasMaxLength(150)
-                                .HasColumnType("character varying(150)");
-
-                            b1.Property<DateTime?>("EndDate")
-                                .HasColumnType("timestamp with time zone");
-
-                            b1.Property<string>("Institution")
-                                .IsRequired()
-                                .HasMaxLength(150)
-                                .HasColumnType("character varying(150)");
-
-                            b1.Property<string>("Level")
-                                .IsRequired()
-                                .HasMaxLength(50)
-                                .HasColumnType("character varying(50)");
-
-                            b1.Property<Guid>("ResumeId")
-                                .HasColumnType("uuid");
-
-                            b1.Property<DateTime?>("StartDate")
-                                .HasColumnType("timestamp with time zone");
-
-                            b1.Property<string>("Status")
-                                .IsRequired()
-                                .HasMaxLength(50)
-                                .HasColumnType("character varying(50)");
-
-                            b1.HasKey("Id");
-
-                            b1.HasIndex("ResumeId");
-
-                            b1.ToTable("EducationHistory", (string)null);
-
-                            b1.WithOwner()
-                                .HasForeignKey("ResumeId");
-                        });
 
                     b.OwnsMany("Monburan.Core.Entities.Experience", "ExperienceHistory", b1 =>
                         {
@@ -3292,6 +3384,53 @@ namespace Monburan.Web.Migrations
                             b1.HasIndex("ResumeId");
 
                             b1.ToTable("Languages", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ResumeId");
+                        });
+
+                    b.OwnsMany("Monburan.Core.Enums.Education", "EducationHistory", b1 =>
+                        {
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("integer");
+
+                            NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b1.Property<int>("Id"));
+
+                            b1.Property<string>("Course")
+                                .IsRequired()
+                                .HasMaxLength(150)
+                                .HasColumnType("character varying(150)");
+
+                            b1.Property<DateTime?>("EndDate")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("Institution")
+                                .IsRequired()
+                                .HasMaxLength(150)
+                                .HasColumnType("character varying(150)");
+
+                            b1.Property<string>("Level")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("character varying(50)");
+
+                            b1.Property<Guid>("ResumeId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<DateTime?>("StartDate")
+                                .HasColumnType("timestamp with time zone");
+
+                            b1.Property<string>("Status")
+                                .IsRequired()
+                                .HasMaxLength(50)
+                                .HasColumnType("character varying(50)");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ResumeId");
+
+                            b1.ToTable("EducationHistory", (string)null);
 
                             b1.WithOwner()
                                 .HasForeignKey("ResumeId");

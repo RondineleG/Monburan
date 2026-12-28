@@ -27,7 +27,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
 
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
 
-    public DbSet<IntegrationToken> IntegrationTokens => Set<IntegrationToken>();
 
     public DbSet<LocalAdCampaign> LocalAdCampaigns => Set<LocalAdCampaign>();
 
@@ -48,6 +47,10 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityR
     public DbSet<Job> Jobs => Set<Job>();
 
     public DbSet<JobAlert> JobAlerts => Set<JobAlert>();
+
+    public DbSet<JobRevision> JobRevisions => Set<JobRevision>();
+
+    public DbSet<IntegrationToken> IntegrationTokens => Set<IntegrationToken>();
 
     public DbSet<JobSubmission> JobSubmissions => Set<JobSubmission>();
 

@@ -73,9 +73,9 @@ public class ListInternationalJobsUseCase : IUseCase<ListInternationalJobsQuery,
             type: profile?.Mode,
             page: page,
             size: size,
-            sortBy: "createdAt",
+            sortBy: "publishedAt",
             sortDescending: true,
-            international: true,
+            internationalOnly: true,
             countries: countries is { Count: > 0 } ? countries : null,
             cancellationToken: cancellationToken);
 

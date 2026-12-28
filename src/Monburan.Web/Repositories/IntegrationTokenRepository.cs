@@ -49,11 +49,10 @@ public class IntegrationTokenRepository(IDbContextFactory<ApplicationDbContext> 
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
         var token = await context.IntegrationTokens
             .FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId && !t.IsDeleted, cancellationToken);
-        if (token is null)
+        if (token is null || token.RevokedAt is not null)
             return RequestResult<IntegrationToken>.EntityNotFound("IntegrationToken", id.Value, "Token não encontrado.");
 
         token.RevokedAt = DateTime.UtcNow;
-        context.IntegrationTokens.Update(token);
         await context.SaveChangesAsync(cancellationToken);
         return RequestResult<IntegrationToken>.Success(token);
     }
@@ -61,8 +60,12 @@ public class IntegrationTokenRepository(IDbContextFactory<ApplicationDbContext> 
     public async Task TouchLastUsedAsync(Guid tokenId, CancellationToken cancellationToken = default)
     {
         await using var context = await contextFactory.CreateDbContextAsync(cancellationToken);
-        await context.IntegrationTokens
-            .Where(t => t.Id == Id.Create(tokenId))
-            .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.LastUsedAt, DateTime.UtcNow), cancellationToken);
+        var id = Id.Create(tokenId);
+        var token = await context.IntegrationTokens.SingleOrDefaultAsync(t => t.Id == id, cancellationToken);
+        if (token is not null)
+        {
+            token.LastUsedAt = DateTime.UtcNow;
+            await context.SaveChangesAsync(cancellationToken);
+        }
     }
 }

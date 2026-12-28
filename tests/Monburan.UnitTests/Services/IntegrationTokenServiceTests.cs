@@ -13,11 +13,12 @@ namespace Monburan.UnitTests.Services;
 public class IntegrationTokenServiceTests
 {
     private readonly IIntegrationTokenRepository _repository = Substitute.For<IIntegrationTokenRepository>();
+    private readonly Guid _candidateId = Guid.NewGuid();
     private readonly IntegrationTokenService _service;
 
     public IntegrationTokenServiceTests()
     {
-        _service = new IntegrationTokenService(_repository);
+        _service = new IntegrationTokenService(_repository, TimeProvider.System);
         _repository.CreateAsync(Arg.Any<IntegrationToken>(), Arg.Any<CancellationToken>())
             .Returns(call => RequestResult<IntegrationToken>.Success(call.Arg<IntegrationToken>()));
     }
@@ -29,15 +30,15 @@ public class IntegrationTokenServiceTests
         var requestId = Guid.NewGuid();
         var scopes = new List<string> { "readiness:read" };
 
-        var primeiro = await _service.CreateAsync(userId, "HiMarshall", scopes, 90, requestId);
-        primeiro.RawValue.Should().NotBeNullOrEmpty();
+        var primeiro = await _service.CreateAsync(userId, _candidateId, "HiMarshall", [.. scopes], 90, "test", CancellationToken.None, requestId);
+        primeiro.Secret.Should().NotBeNullOrEmpty();
         primeiro.Token.Should().NotBeNull();
 
         _repository.FindByRequestIdAsync(requestId, userId, Arg.Any<CancellationToken>())
             .Returns(primeiro.Token);
 
-        var replay = await _service.CreateAsync(userId, "HiMarshall", scopes, 90, requestId);
-        replay.RawValue.Should().BeNull("o reenvio do POST não emite um segundo token");
+        var replay = await _service.CreateAsync(userId, _candidateId, "HiMarshall", [.. scopes], 90, "test", CancellationToken.None, requestId);
+        replay.Secret.Should().BeNull("o reenvio do POST não emite um segundo token");
         replay.Token.Should().BeSameAs(primeiro.Token);
         await _repository.Received(1).CreateAsync(Arg.Any<IntegrationToken>(), Arg.Any<CancellationToken>());
     }
@@ -55,18 +56,18 @@ public class IntegrationTokenServiceTests
         _repository.FindByRequestIdAsync(requestId, userId, Arg.Any<CancellationToken>())
             .Returns((IntegrationToken?)null, existente);
 
-        var resultado = await _service.CreateAsync(userId, "HiMarshall", ["readiness:read"], 90, requestId);
+        var resultado = await _service.CreateAsync(userId, _candidateId, "HiMarshall", ["readiness:read"], 90, "test", CancellationToken.None, requestId);
 
-        resultado.RawValue.Should().BeNull();
+        resultado.Secret.Should().BeNull();
         resultado.Token.Should().BeSameAs(existente);
     }
 
     [Fact]
     public async Task CreateAsync_SemRequestId_SempreEmiteTokenNovo()
     {
-        var resultado = await _service.CreateAsync(Guid.NewGuid(), "HiMarshall", ["jobs:read"], 90);
+        var resultado = await _service.CreateAsync(Guid.NewGuid(), _candidateId, "HiMarshall", ["jobs:read"], 90, "test", CancellationToken.None);
 
-        resultado.RawValue.Should().StartWith("mbi_");
+        resultado.Secret.Should().StartWith("mbi_");
         resultado.Token.Should().NotBeNull();
         await _repository.DidNotReceive().FindByRequestIdAsync(
             Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>());

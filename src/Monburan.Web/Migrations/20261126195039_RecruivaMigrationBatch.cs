@@ -6,34 +6,37 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Monburan.Web.Migrations
 {
     /// <inheritdoc />
-    public partial class IntegracaoTokenRequestId : Migration
+    public partial class RecruivaMigrationBatch : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.AddColumn<Guid>(
-                name: "RequestId",
-                table: "IntegrationTokens",
+                name: "MigrationBatchId",
+                schema: "Identity",
+                table: "Users",
                 type: "uuid",
                 nullable: true);
 
             migrationBuilder.CreateIndex(
-                name: "IX_IntegrationTokens_RequestId",
-                table: "IntegrationTokens",
-                column: "RequestId",
-                unique: true);
+                name: "IX_Users_MigrationBatchId",
+                schema: "Identity",
+                table: "Users",
+                column: "MigrationBatchId");
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropIndex(
-                name: "IX_IntegrationTokens_RequestId",
-                table: "IntegrationTokens");
+                name: "IX_Users_MigrationBatchId",
+                schema: "Identity",
+                table: "Users");
 
             migrationBuilder.DropColumn(
-                name: "RequestId",
-                table: "IntegrationTokens");
+                name: "MigrationBatchId",
+                schema: "Identity",
+                table: "Users");
         }
     }
 }

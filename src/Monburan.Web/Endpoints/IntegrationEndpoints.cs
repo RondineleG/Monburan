@@ -1,260 +1,281 @@
 using System.Security.Claims;
 
-using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
+using Monburan.Core.DTOs.Integrations;
+using Monburan.Core.DTOs.Request;
 using Monburan.Core.Entities;
-using Monburan.Core.Enums;
+using Monburan.Core.Interfaces.Repositories;
 using Monburan.Core.Interfaces.Services;
 using Monburan.Core.UseCases.Jobs;
+using Monburan.Core.ValueObjects;
+using Monburan.Web.Data;
 using Monburan.Web.Services;
 
 namespace Monburan.Web.Endpoints;
 
 /// <summary>
-/// Integração externa por consentimento (HiMarshall): o usuário emite tokens com escopo e o
-/// consumidor troca `Bearer mbi_...` por dados mínimos — resumo de prontidão e vagas
-/// internacionais filtradas pelo perfil de carreira.
+/// Tokens opacos e consulta consentida de integrações externas. A rota pública de vagas continua
+/// anônima; aqui o bearer mbi_ prova vínculo pessoal, titular mapeado e escopo antes da leitura.
 /// </summary>
 public static class IntegrationEndpoints
 {
-    /// <summary>Feature flag da integração HiMarshall (lado servidor).</summary>
-    internal const string FeatureName = "integracao-himarshall";
+    internal const string Feature = "integracao-himarshall";
+    private const string InternationalFeedFeature = "integracao-himarshall-feed-internacional";
+    private const string InternationalJobsFeature = "vagas-internacionais";
 
-    public static void MapIntegrationEndpoints(this IEndpointRouteBuilder api)
+    public static RouteGroupBuilder MapIntegrationEndpoints(this RouteGroupBuilder api)
     {
-        var group = api.MapGroup("/integrations").WithTags("Integrações");
-
-        // --- Gestão de tokens (sessão do usuário) ---
-
-        group.MapPost("/tokens", async (
-                [FromBody] CreateIntegrationTokenRequest? request,
-                HttpContext httpContext,
-                IIntegrationTokenService tokens,
-                IFeatureFlags flags,
-                CancellationToken cancellationToken) =>
-            {
-                if (!await flags.IsEnabledAsync(FeatureName, httpContext.User, cancellationToken))
-                    return Results.NotFound();
-
-                var userId = ResolveUserId(httpContext.User);
-                if (userId is null)
-                    return Results.Unauthorized();
-
-                var name = request?.Name?.Trim() ?? string.Empty;
-                if (name.Length is 0 or > 120)
-                    return Results.ValidationProblem(new Dictionary<string, string[]>
-                    {
-                        ["name"] = ["O nome do token deve ter 1–120 caracteres."]
-                    });
-
-                var scopes = request?.Scopes?
-                    .Where(s => IIntegrationTokenService.SupportedScopes.Contains(s, StringComparer.OrdinalIgnoreCase))
-                    .Select(s => s.ToLowerInvariant())
-                    .Distinct()
-                    .ToList() ?? [];
-
-                if (scopes.Count == 0)
-                    return Results.ValidationProblem(new Dictionary<string, string[]>
-                    {
-                        ["scopes"] = [$"Informe ao menos um escopo válido: {string.Join(", ", IIntegrationTokenService.SupportedScopes)}."]
-                    });
-
-                var (token, rawValue) = await tokens.CreateAsync(
-                    userId.Value, name, scopes, request?.ExpiresInDays ?? 90, cancellationToken: cancellationToken);
-
-                httpContext.Response.Headers.CacheControl = "no-store";
-                // O valor em claro só aparece nesta resposta — depois disso só o hash existe
-                // (token nulo só ocorreria com requestId de dedup — a API não o envia)
-                return Results.Ok(new
-                {
-                    token!.Id.Value,
-                    token.Name,
-                    token.Prefix,
-                    Scopes = token.ScopeList,
-                    token.ExpiresAt,
-                    token.CreatedAt,
-                    Token = rawValue
-                });
-            })
-            .RequireAuthorization("ApiBearer");
+        var group = api.MapGroup("/integrations").WithTags("Integrations");
 
         group.MapGet("/tokens", async (
-                HttpContext httpContext,
-                IIntegrationTokenService tokens,
-                IFeatureFlags flags,
-                CancellationToken cancellationToken) =>
-            {
-                if (!await flags.IsEnabledAsync(FeatureName, httpContext.User, cancellationToken))
-                    return Results.NotFound();
+            HttpContext http,
+            IntegrationTokenService tokens,
+            ICurrentUserHelper currentUser,
+            CancellationToken cancellationToken) =>
+        {
+            if (currentUser.GetCandidateId() is null || FeatureFlagService.UserIdOf(http.User) is not { } userId)
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Perfil de candidato necessário");
 
-                var userId = ResolveUserId(httpContext.User);
-                if (userId is null)
-                    return Results.Unauthorized();
+            var rows = await tokens.ListActiveAsync(userId, cancellationToken);
+            return Results.Ok(rows.Select(token => ToResponse(token, includeToken: false)));
+        })
+        .RequireAuthorization("ApiBearer")
+        .RequireFeature(Feature)
+        .WithSummary("Lista tokens de integração do titular, sem segredos");
 
-                var list = await tokens.ListAsync(userId.Value, cancellationToken);
-                return Results.Ok(list.Select(t => new
-                {
-                    t.Id.Value,
-                    t.Name,
-                    t.Prefix,
-                    Scopes = t.ScopeList,
-                    t.ExpiresAt,
-                    t.RevokedAt,
-                    t.LastUsedAt,
-                    t.CreatedAt,
-                    IsActive = t.IsActive
-                }));
-            })
-            .RequireAuthorization("ApiBearer");
+        group.MapPost("/tokens", async (
+            CreateIntegrationTokenRequest request,
+            HttpContext http,
+            IntegrationTokenService tokens,
+            ICurrentUserHelper currentUser,
+            CancellationToken cancellationToken) =>
+        {
+            if (currentUser.GetCandidateId() is not { } candidateId || FeatureFlagService.UserIdOf(http.User) is not { } userId)
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Perfil de candidato necessário");
+
+            http.Response.Headers.CacheControl = "no-store";
+            var (token, secret, error) = await tokens.CreateAsync(
+                userId,
+                candidateId,
+                request.Name,
+                request.Scopes,
+                request.ExpiresInDays,
+                http.User.Identity?.Name ?? userId.ToString("D"),
+                cancellationToken);
+            return token is null
+                ? Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: error)
+                : Results.Ok(ToResponse(token, includeToken: true, secret));
+        })
+        .RequireAuthorization("ApiBearer")
+        .RequireFeature(Feature)
+        .WithSummary("Emite token opaco de integração; o valor aparece só nesta resposta");
 
         group.MapDelete("/tokens/{id:guid}", async (
-                Guid id,
-                HttpContext httpContext,
-                IIntegrationTokenService tokens,
-                IFeatureFlags flags,
-                CancellationToken cancellationToken) =>
-            {
-                if (!await flags.IsEnabledAsync(FeatureName, httpContext.User, cancellationToken))
-                    return Results.NotFound();
+            Guid id,
+            HttpContext http,
+            IntegrationTokenService tokens,
+            CancellationToken cancellationToken) =>
+        {
+            if (FeatureFlagService.UserIdOf(http.User) is not { } userId)
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Conta inválida");
 
-                var userId = ResolveUserId(httpContext.User);
-                if (userId is null)
-                    return Results.Unauthorized();
-
-                return await tokens.RevokeAsync(userId.Value, id, cancellationToken)
-                    ? Results.NoContent()
-                    : Results.NotFound();
-            })
-            .RequireAuthorization("ApiBearer");
-
-        // --- Consumo pelo integrador (Bearer mbi_..., sem sessão) ---
+            return await tokens.RevokeAsync(id, userId, cancellationToken) ? Results.NoContent() : Results.NotFound();
+        })
+        .RequireAuthorization("ApiBearer")
+        .WithSummary("Revoga token de integração do titular");
 
         group.MapGet("/token-info", async (
-                HttpContext httpContext,
-                IIntegrationTokenService tokens,
-                IIntegrationReadinessService readiness,
-                IFeatureFlags flags,
-                CancellationToken cancellationToken) =>
-            {
-                var (token, _, error) = await AuthorizeAsync(httpContext, tokens, readiness, flags, cancellationToken);
-                return error ?? Results.Ok(new { scopes = token!.ScopeList });
-            })
-            .AllowAnonymous();
+            HttpContext http, ApplicationDbContext context, IntegrationTokenService tokens,
+            IFeatureFlags flags, CancellationToken cancellationToken) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var (token, _, error) = await ResolveReadAccessAsync(http, context, tokens, flags, cancellationToken);
+            if (error is not null)
+                return error;
+
+            return Results.Ok(new { scopes = IntegrationTokenService.GrantedScopes(token!) });
+        }).AllowAnonymous();
 
         group.MapGet("/readiness-summary", async (
-                HttpContext httpContext,
-                IIntegrationTokenService tokens,
-                IIntegrationReadinessService readiness,
-                IFeatureFlags flags,
-                CancellationToken cancellationToken) =>
-            {
-                var (token, candidate, error) = await AuthorizeAsync(httpContext, tokens, readiness, flags, cancellationToken);
-                if (error is not null) return error;
-                if (!token!.HasScope("readiness:read"))
-                    return Problem(StatusCodes.Status403Forbidden, "scope_missing");
+            HttpContext http, ApplicationDbContext context, IntegrationTokenService tokens,
+            IFeatureFlags flags, IIntegrationReadinessService readiness,
+            CancellationToken cancellationToken) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var (token, candidate, error) = await ResolveReadAccessAsync(http, context, tokens, flags, cancellationToken);
+            if (error is not null)
+                return error;
+            if (!IntegrationTokenService.GrantedScopes(token!).Contains(IntegrationTokenService.ReadinessScope))
+                return IntegrationProblem(StatusCodes.Status403Forbidden, "scope_missing");
 
-                var summary = await readiness.BuildSummaryAsync(candidate!.Id.Value, cancellationToken);
-                return summary is null ? Results.NotFound() : Results.Ok(new
-                {
-                    consentVersion = "2026-11",
-                    provider = "monburan",
-                    summary.CandidateId,
-                    summary.Name,
-                    summary.Email,
-                    summary.ActivePlan,
-                    summary.HasInternationalJobs,
-                    summary.DesiredRole,
-                    summary.Category,
-                    summary.City,
-                    summary.State,
-                    summary.Mode,
-                    summary.ContractType,
-                    summary.MinimumSalary,
-                    summary.PreferredCountries,
-                    summary.ResumeCount,
-                    summary.GeneratedAt
-                });
-            })
-            .AllowAnonymous();
+            var summary = await readiness.BuildSummaryAsync(candidate!.Id.Value, cancellationToken);
+            if (summary is null)
+                return IntegrationProblem(StatusCodes.Status401Unauthorized, "token_invalid");
+
+            await tokens.MarkUsedAsync(token!, cancellationToken);
+            return Results.Ok(summary);
+        }).AllowAnonymous();
 
         group.MapGet("/jobs", async (
-                HttpContext httpContext,
-                IIntegrationTokenService tokens,
-                IIntegrationReadinessService readiness,
-                ListInternationalJobsUseCase useCase,
-                IFeatureFlags flags,
-                [FromQuery] int page = 1,
-                [FromQuery] int size = 10,
-                CancellationToken cancellationToken = default) =>
+            HttpContext http,
+            ApplicationDbContext context,
+            IntegrationTokenService tokens,
+            IFeatureFlags flags,
+            ISubscriptionRepository subscriptions,
+            SearchJobsUseCase useCase,
+            CancellationToken cancellationToken,
+            int? page = null,
+            int? size = null,
+            string? searchTerm = null,
+            string? city = null,
+            string? state = null,
+            bool? isRemote = null) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            var header = http.Request.Headers.Authorization.ToString();
+            var secret = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
+            var token = await tokens.FindActiveAsync(secret, cancellationToken);
+            if (token is null)
+                return IntegrationProblem(StatusCodes.Status401Unauthorized, "token_invalid");
+
+            var holderActive = await context.Candidates.AsNoTracking()
+                    .AnyAsync(candidate => candidate.Id == Id.Create(token.CandidateId) && !candidate.IsDeleted, cancellationToken)
+                && await context.Users.AsNoTracking()
+                    .AnyAsync(user => user.Id == token.UserId && user.IsActive, cancellationToken);
+            if (!holderActive)
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Titular do vínculo não possui conta e perfil de candidato ativos");
+
+            var principal = await IntegrationPrincipalAsync(context, token.UserId, cancellationToken);
+            if (!await flags.IsEnabledAsync(Feature, principal, cancellationToken))
+                return Results.NotFound();
+            if (!IntegrationTokenService.GrantedScopes(token).Contains(IntegrationTokenService.JobsScope))
+                return IntegrationProblem(StatusCodes.Status403Forbidden, "scope_missing");
+
+            var internationalOnly = await flags.IsEnabledAsync(InternationalFeedFeature, principal, cancellationToken);
+            if (internationalOnly)
             {
-                var (token, candidate, error) = await AuthorizeAsync(httpContext, tokens, readiness, flags, cancellationToken);
-                if (error is not null) return error;
-                if (!token!.HasScope("jobs:read"))
-                    return Problem(StatusCodes.Status403Forbidden, "scope_missing");
+                var subscription = await subscriptions.GetActiveByCandidateIdAsync(Id.Create(token.CandidateId), cancellationToken);
+                if (subscription.Data?.Plan?.HasInternationalJobs != true)
+                    return IntegrationProblem(StatusCodes.Status403Forbidden, "jobs_plan_required");
+                if (!await flags.IsEnabledAsync(InternationalJobsFeature, principal, cancellationToken))
+                    return IntegrationProblem(StatusCodes.Status403Forbidden, "jobs_disabled");
+            }
 
-                if (!await flags.IsEnabledAsync(JobEndpoints.InternationalJobsFeature, PrincipalOf(token.UserId), cancellationToken))
-                    return Problem(StatusCodes.Status403Forbidden, "jobs_disabled");
+            await tokens.MarkUsedAsync(token, cancellationToken);
 
-                var result = await useCase.ExecuteAsync(
-                    new ListInternationalJobsQuery(candidate!.Id.Value, page, size), cancellationToken);
-                return result.Status == EResultStatus.DomainError
-                    ? Problem(StatusCodes.Status403Forbidden, "jobs_plan_required", result.Message)
-                    : result.ToHttpResult();
-            })
-            .AllowAnonymous();
+            var result = await useCase.ExecuteAsync(new ListJobsRequest
+            {
+                Page = Math.Max(page ?? 1, 1),
+                Size = Math.Clamp(size ?? 20, 1, 50),
+                SearchTerm = searchTerm,
+                City = city,
+                State = state,
+                IsRemote = isRemote,
+                CandidateId = token.CandidateId,
+                InternationalOnly = internationalOnly
+            }, cancellationToken);
+            if (result.Data is null)
+                return result.ToHttpResult();
+
+            var response = new ListIntegrationJobsResponse
+            {
+                Jobs = [.. result.Data.Jobs.Select(job => new IntegrationJobResponse
+                {
+                    Id = job.Id,
+                    Title = job.Title,
+                    Company = job.CompanyName ?? job.AdvertiserName ?? "Empresa não informada",
+                    Location = job.IsRemote ? "Remoto" : Location(job.City, job.State),
+                    ApplyUrl = !string.IsNullOrWhiteSpace(job.ApplicationUrl)
+                        ? job.ApplicationUrl!
+                        : $"{http.Request.Scheme}://{http.Request.Host}/jobs/{job.Id:D}"
+                })],
+                TotalCount = result.Data.TotalCount,
+                Page = result.Data.Page,
+                Size = result.Data.Size
+            };
+            if (internationalOnly)
+            {
+                var data = result.Data.Jobs.Zip(response.Jobs, (job, projected) => new
+                {
+                    projected.Id,
+                    projected.Title,
+                    CompanyName = projected.Company,
+                    ApplicationUrl = projected.ApplyUrl,
+                    job.City,
+                    job.State,
+                    job.Country,
+                    job.IsRemote,
+                    job.CreatedAt
+                });
+                return Results.Ok(new { response.Jobs, data, response.TotalCount, response.Page, response.Size, result.Data.TotalPages });
+            }
+            return Results.Ok(response);
+        })
+        .AllowAnonymous()
+        .WithSummary("Consulta vagas públicas mínimas com vínculo pessoal e escopo jobs:read");
+
+        return group;
     }
 
-    private static async Task<(IntegrationToken? Token, Candidate? Candidate, IResult? Error)> AuthorizeAsync(
-        HttpContext httpContext,
-        IIntegrationTokenService tokens,
-        IIntegrationReadinessService readiness,
-        IFeatureFlags flags,
-        CancellationToken cancellationToken)
+    private static async Task<(IntegrationToken? Token, Candidate? Candidate, IResult? Error)> ResolveReadAccessAsync(
+        HttpContext http, ApplicationDbContext context, IntegrationTokenService tokens,
+        IFeatureFlags flags, CancellationToken cancellationToken)
     {
-        httpContext.Response.Headers.CacheControl = "no-store";
-        var token = await tokens.ValidateAsync(ExtractBearer(httpContext), cancellationToken);
+        var header = http.Request.Headers.Authorization.ToString();
+        var secret = header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
+        var token = await tokens.FindActiveAsync(secret, cancellationToken);
         if (token is null)
-            return (null, null, Problem(StatusCodes.Status401Unauthorized, "token_invalid"));
+            return (null, null, IntegrationProblem(StatusCodes.Status401Unauthorized, "token_invalid"));
 
-        var candidate = await readiness.ResolveCandidateAsync(token.UserId, cancellationToken);
-        if (candidate is null)
-            return (null, null, Problem(StatusCodes.Status401Unauthorized, "token_invalid"));
+        var candidateId = Id.Create(token.CandidateId);
+        var candidate = await context.Candidates.AsNoTracking()
+            .SingleOrDefaultAsync(row => row.Id == candidateId && !row.IsDeleted, cancellationToken);
+        if (candidate is null || !await context.Users.AsNoTracking()
+            .AnyAsync(user => user.Id == token.UserId && user.IsActive, cancellationToken))
+            return (null, null, IntegrationProblem(StatusCodes.Status401Unauthorized, "token_invalid"));
 
-        if (!await flags.IsEnabledAsync(FeatureName, PrincipalOf(token.UserId), cancellationToken))
-            return (null, null, Problem(StatusCodes.Status403Forbidden, "integration_disabled"));
+        var principal = await IntegrationPrincipalAsync(context, token.UserId, cancellationToken);
+        if (!await flags.IsEnabledAsync(Feature, principal, cancellationToken))
+            return (null, null, IntegrationProblem(StatusCodes.Status403Forbidden, "integration_disabled"));
 
         return (token, candidate, null);
     }
 
-    private static IResult Problem(int statusCode, string code, string? detail = null) =>
-        Results.Problem(statusCode: statusCode, detail: detail,
-            extensions: new Dictionary<string, object?> { ["code"] = code });
+    private static IResult IntegrationProblem(int statusCode, string code) =>
+        Results.Problem(statusCode: statusCode, extensions: new Dictionary<string, object?> { ["code"] = code });
 
-    // A flag de grupo é avaliada para o dono do token, não para o chamador anônimo: a
-    // identidade precisa vir autenticada e com user_type para render os grupos implícitos.
-    private static ClaimsPrincipal PrincipalOf(Guid userId) =>
-        new(new ClaimsIdentity(
-            [
-                new Claim(ClaimTypes.NameIdentifier, userId.ToString()),
-                new Claim(ClaimsExtensions.UserTypeClaimType, "candidate")
-            ],
-            authenticationType: "IntegrationToken"));
-
-    private static Guid? ResolveUserId(ClaimsPrincipal user)
+    private static async Task<ClaimsPrincipal> IntegrationPrincipalAsync(
+        ApplicationDbContext context, Guid userId, CancellationToken cancellationToken)
     {
-        var value = user.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? user.FindFirstValue("sub");
-        return Guid.TryParse(value, out var id) ? id : null;
+        var roleNames = await (
+            from userRole in context.UserRoles.AsNoTracking()
+            join role in context.Roles.AsNoTracking() on userRole.RoleId equals role.Id
+            where userRole.UserId == userId && role.Name != null
+            select role.Name!).ToArrayAsync(cancellationToken);
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, userId.ToString("D")),
+            new("user_type", "candidate")
+        };
+        claims.AddRange(roleNames.Select(role => new Claim(ClaimTypes.Role, role)));
+        return new ClaimsPrincipal(new ClaimsIdentity(claims, "IntegrationToken"));
     }
 
-    private static string ExtractBearer(HttpContext httpContext)
-    {
-        var header = httpContext.Request.Headers.Authorization.ToString();
-        const string prefix = "Bearer ";
-        return header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            ? header[prefix.Length..].Trim()
-            : string.Empty;
-    }
+    private static IntegrationTokenResponse ToResponse(IntegrationToken token, bool includeToken, string? secret = null) =>
+        new()
+        {
+            Id = token.Id,
+            Value = includeToken ? token.Id.Value : null,
+            Name = token.Name,
+            Scopes = IntegrationTokenService.GrantedScopes(token),
+            ExpiresAt = token.ExpiresAt,
+            CreatedAt = token.CreatedAt,
+            RevokedAt = token.RevokedAt,
+            LastUsedAt = token.LastUsedAt,
+            Token = includeToken ? secret : null
+        };
 
-    public sealed record CreateIntegrationTokenRequest(string? Name, List<string>? Scopes, int ExpiresInDays = 90);
+    private static string? Location(string? city, string? state) =>
+        string.Join('/', new[] { city, state }.Where(part => !string.IsNullOrWhiteSpace(part))) is { Length: > 0 } value ? value : null;
 }

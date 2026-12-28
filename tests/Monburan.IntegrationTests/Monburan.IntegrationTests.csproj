@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -13,7 +13,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="FluentAssertions" Version="8.11.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="NSubstitute" Version="6.2.0" />
     <PackageReference Include="Testcontainers.PostgreSql" Version="4.16.0" />
@@ -31,6 +31,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Monburan.Core\Monburan.Core.csproj" />
     <ProjectReference Include="..\..\src\Monburan.Web\Monburan.Web.csproj" />
+    <ProjectReference Include="..\..\tools\Monburan.RecruivaMigration\Monburan.RecruivaMigration.csproj" />
   </ItemGroup>
 
 </Project>

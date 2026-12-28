@@ -1,100 +1,122 @@
 using System.Security.Cryptography;
 
+using Microsoft.EntityFrameworkCore;
+
 using Monburan.Core.Entities;
-using Monburan.Core.Interfaces.Repositories;
 using Monburan.Core.ValueObjects;
+using Monburan.Core.Interfaces.Repositories;
 using Monburan.Core.Enums;
 
 namespace Monburan.Web.Services;
 
-/// <summary>Emissão, validação e revogação de tokens de integração por escopo.</summary>
-public interface IIntegrationTokenService
+/// <summary>
+/// Emissão, listagem, revogação e validação de tokens opacos de integração. O segredo só existe
+/// na resposta da criação/em memória; no banco fica exclusivamente o hash SHA-256.
+/// </summary>
+public sealed class IntegrationTokenService(IIntegrationTokenRepository repository, TimeProvider timeProvider)
 {
-    /// <summary>Escopos suportados hoje pela integração externa (HiMarshall).</summary>
-    static readonly string[] SupportedScopes = ["readiness:read", "jobs:read"];
+    public const string JobsScope = "jobs:read";
+    public const string ReadinessScope = "readiness:read";
+    private static readonly string[] AllowedScopes = [JobsScope, ReadinessScope];
 
-    /// <summary>
-    /// Cria um token novo; devolve a entidade e o valor em claro (mostrado uma vez).
-    /// Com <paramref name="requestId"/> (dedup do formulário web), um replay devolve
-    /// <see langword="null"/> no valor em claro: o token já foi emitido antes.
-    /// </summary>
-    Task<(IntegrationToken? Token, string? RawValue)> CreateAsync(
-        Guid userId, string name, IReadOnlyCollection<string> scopes, int expiresInDays,
-        Guid? requestId = null, CancellationToken cancellationToken = default);
+    public Task<IReadOnlyList<IntegrationToken>> ListAsync(Guid userId, CancellationToken cancellationToken) =>
+        repository.ListByUserIdAsync(userId, cancellationToken);
 
-    /// <summary>Valida a credencial independentemente dos escopos; devolve o token ativo ou null.</summary>
-    Task<IntegrationToken?> ValidateAsync(string rawToken, CancellationToken cancellationToken = default);
+    public async Task<IReadOnlyList<IntegrationToken>> ListActiveAsync(Guid userId, CancellationToken cancellationToken) =>
+        (await ListAsync(userId, cancellationToken)).Where(token => token.RevokedAt is null).ToArray();
 
-    Task<IReadOnlyList<IntegrationToken>> ListAsync(Guid userId, CancellationToken cancellationToken = default);
-
-    Task<bool> RevokeAsync(Guid userId, Guid tokenId, CancellationToken cancellationToken = default);
-}
-
-public sealed class IntegrationTokenService(IIntegrationTokenRepository repository) : IIntegrationTokenService
-{
-    private const string TokenPrefix = "mbi_";
-
-    public async Task<(IntegrationToken? Token, string? RawValue)> CreateAsync(
-        Guid userId, string name, IReadOnlyCollection<string> scopes, int expiresInDays,
-        Guid? requestId = null, CancellationToken cancellationToken = default)
+    public async Task<(IntegrationToken? Token, string? Secret, string? Error)> CreateAsync(
+        Guid userId,
+        Guid candidateId,
+        string name,
+        string[] requestedScopes,
+        int expiresInDays,
+        string createdBy,
+        CancellationToken cancellationToken,
+        Guid? requestId = null)
     {
-        if (requestId is { } id
-            && await repository.FindByRequestIdAsync(id, userId, cancellationToken) is { } existing)
-            return (existing, null);
+        if (userId == Guid.Empty || candidateId == Guid.Empty || requestId == Guid.Empty)
+            return (null, null, "Titular ou identificador de emissão inválido.");
 
-        var rawValue = TokenPrefix + Convert.ToBase64String(RandomNumberGenerator.GetBytes(30))
-            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+        var trimmedName = name?.Trim() ?? string.Empty;
+        if (trimmedName.Length is 0 or > 80)
+            return (null, null, "Informe um nome de 1 a 80 caracteres.");
+        if (expiresInDays is < 1 or > 90)
+            return (null, null, "A expiração deve ficar entre 1 e 90 dias.");
 
+        var scopes = NormalizeScopes(requestedScopes ?? []);
+        if (scopes is null)
+            return (null, null, "Escopo de integração inválido.");
+
+        if (requestId is { } key &&
+            await repository.FindByRequestIdAsync(key, userId, cancellationToken) is { } replay)
+            return (replay, null, null);
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        var secret = "mbi_" + Base64Url(RandomNumberGenerator.GetBytes(32));
         var token = new IntegrationToken
         {
             UserId = userId,
-            Name = name.Trim(),
-            Prefix = rawValue[..Math.Min(12, rawValue.Length)],
-            TokenHash = Hash(rawValue),
-            Scopes = string.Join(',', scopes),
+            CandidateId = candidateId,
+            Name = trimmedName,
+            Prefix = secret[..12],
             RequestId = requestId,
-            ExpiresAt = DateTime.UtcNow.AddDays(Math.Clamp(expiresInDays, 1, 365))
+            TokenHash = Hash(secret),
+            Scopes = scopes,
+            ExpiresAt = now.AddDays(expiresInDays),
+            TenantId = "default",
+            CreatedBy = createdBy
         };
-
         try
         {
-            await repository.CreateAsync(token, cancellationToken);
+            var result = await repository.CreateAsync(token, cancellationToken);
+            if (result.Status != EResultStatus.Success)
+                return (null, null, "Não foi possível emitir o token.");
         }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException) when (requestId is { } rid)
+        catch (DbUpdateException) when (requestId is not null)
         {
-            // Dois envios concorrentes com o mesmo id: o índice único segura um; o outro
-            // recebe o token já persistido como se fosse replay (sem valor em claro).
-            var dup = await repository.FindByRequestIdAsync(rid, userId, cancellationToken);
-            if (dup is not null) return (dup, null);
-            throw;
+            // A restrição única decide a corrida. Nunca repetir o segredo nem devolver o token de outra conta.
+            var duplicate = await repository.FindByRequestIdAsync(requestId.Value, userId, cancellationToken);
+            if (duplicate is null)
+                throw;
+            return (duplicate, null, null);
         }
-        return (token, rawValue);
+        return (token, secret, null);
     }
 
-    public async Task<IntegrationToken?> ValidateAsync(string rawToken, CancellationToken cancellationToken = default)
+    public async Task<bool> RevokeAsync(Guid id, Guid userId, CancellationToken cancellationToken) =>
+        id != Guid.Empty &&
+        (await repository.RevokeAsync(Id.Create(id), userId, cancellationToken)).Status == EResultStatus.Success;
+
+    public async Task<IntegrationToken?> FindActiveAsync(string? secret, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(rawToken) || !rawToken.StartsWith(TokenPrefix, StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(secret) || !secret.StartsWith("mbi_", StringComparison.Ordinal))
             return null;
 
-        var token = await repository.FindByTokenHashAsync(Hash(rawToken), cancellationToken);
-        if (token is null || !token.IsActive)
+        var token = await repository.FindByTokenHashAsync(Hash(secret), cancellationToken);
+        if (token is null || token.IsDeleted || token.RevokedAt is not null || token.ExpiresAt <= timeProvider.GetUtcNow().UtcDateTime)
             return null;
-
-        try { await repository.TouchLastUsedAsync(token.Id.Value, cancellationToken); }
-        catch { /* última utilização é informativa; não derruba a chamada */ }
-
         return token;
     }
 
-    public Task<IReadOnlyList<IntegrationToken>> ListAsync(Guid userId, CancellationToken cancellationToken = default)
-        => repository.ListByUserIdAsync(userId, cancellationToken);
+    public static string[] GrantedScopes(IntegrationToken token) => token.ScopeList;
 
-    public async Task<bool> RevokeAsync(Guid userId, Guid tokenId, CancellationToken cancellationToken = default)
+    public Task MarkUsedAsync(IntegrationToken token, CancellationToken cancellationToken) =>
+        repository.TouchLastUsedAsync(token.Id.Value, cancellationToken);
+
+    public static string Hash(string secret) =>
+        Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret))).ToLowerInvariant();
+
+    private static string? NormalizeScopes(string[] requested)
     {
-        var result = await repository.RevokeAsync(Id.Create(tokenId), userId, cancellationToken);
-        return result.Status == EResultStatus.Success;
+        var scopes = requested.Where(scope => !string.IsNullOrWhiteSpace(scope)).Select(scope => scope.Trim().ToLowerInvariant())
+            .Where(scope => scope.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .Order()
+            .ToArray();
+        return scopes.Length > 0 && scopes.All(AllowedScopes.Contains) ? string.Join(' ', scopes) : null;
     }
 
-    internal static string Hash(string rawValue)
-        => Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawValue)));
+    private static string Base64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

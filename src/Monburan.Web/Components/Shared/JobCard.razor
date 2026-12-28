@@ -61,7 +61,7 @@
 
     <div class="job-card__foot">
         @* "Publicada hoje/ontem" já diz que a vaga é nova: o destaque vem do texto, sem um selo a mais no topo *@
-        <span class="@(isNew ? "job-card__age--new" : null)">Publicada @JobDisplay.Age(Job.CreatedAt)</span>
+        <span class="@(isNew ? "job-card__age--new" : null)">Publicada @JobDisplay.Age(Job.PublishedAt ?? Job.CreatedAt)</span>
         @if (closing is not null)
         {
             <span class="job-card__closing">@closing</span>
@@ -117,7 +117,7 @@
 
     protected override void OnParametersSet()
     {
-        isNew = JobDisplay.IsNew(Job.CreatedAt);
+        isNew = JobDisplay.IsNew(Job.PublishedAt ?? Job.CreatedAt);
         salary = JobDisplay.Salary(Job);
         closing = JobDisplay.ClosingNotice(Job.ExpirationDate);
         tags = JobDisplay.Tags(Job.Tags, 3, exclude: Job.Category);

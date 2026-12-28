@@ -11,7 +11,7 @@ Feature branch (criada a partir da dev)
     ↓
 Pull Request para dev
     ↓
-build-and-test + security-scan            ← validação rápida, SEM E2E
+build-and-test + security-scan + e2e      ← validação do PR para dev
     ↓
 Merge na dev
     ↓
@@ -31,7 +31,7 @@ Publicação e deploy conforme workflows existentes
 
 | Workflow | push main | push dev | PR para dev | PR para main | Outros |
 |---|---|---|---|---|---|
-| `ci-cd.yml` | build+testes+scan, **sem E2E** | build+testes+scan, **sem E2E** | build+testes+scan, **sem E2E** | build+testes+scan+**E2E** | `workflow_dispatch` (com E2E) |
+| `ci-cd.yml` | build+testes+scan, **sem E2E** | build+testes+scan, **sem E2E** | build+testes+scan, **com E2E** | build+testes+scan+**E2E** | `workflow_dispatch` (com E2E) |
 | `main-only-from-dev.yml` | — | — | — | reprova PR que não venha da dev | — |
 | `codeql.yml` | sim | sim | sim | sim | agenda semanal |
 | `docker-ghcr.yml` | build imagem GHCR + **deploy VPS** (só com mudança em `src/**`, `infra/vps/**` ou no próprio arquivo) | não | não | não | `workflow_dispatch`, disparo pelo `rebuild-semanal` |
@@ -53,7 +53,7 @@ Após o merge de um PR na dev, o mesmo commit é validado duas vezes: no `pull_r
   fast-forward ou correção de conflito — o estado final da branch é sempre testado.
 
 Custo: ~2 execuções de `build-and-test` + `security-scan` por integração (cada uma de
-poucos minutos, com cache de NuGet). Benefício: a dev nunca acumula commit não validado.
+poucos minutos, com cache de NuGet) e uma suíte Playwright no PR. Benefício: a dev nunca acumula commit não validado.
 Alternativa avaliada e descartada nesta etapa: remover o push da dev, o que abriria uma janela
 de integração sem validação.
 
@@ -74,7 +74,7 @@ de integração sem validação.
 | Job | Quando roda | Papel |
 |---|---|---|
 | `build-and-test` | push main/dev, PR dev/main, dispatch | restore, build da solução, testes unit, integração (Testcontainers/Postgres) e de API; publica os relatórios de cobertura/TRX |
-| `e2e` | **PR para main** e dispatch | suíte Playwright completa (app + Postgres de serviço + Chromium) |
+| `e2e` | **PR para dev ou main** e dispatch | suíte Playwright completa (app + Postgres de serviço + Chromium) |
 | `security-scan` | push main/dev, PR dev/main, dispatch | varredura de segredos versionados + pacotes NuGet vulneráveis |
 
 Falhas sempre propagam: nenhum job de teste usa `continue-on-error`; os únicos
@@ -105,8 +105,7 @@ Dois rulesets precisam ser criados (não é possível fazê-lo pelos workflows):
    - **Require status checks to pass before merging** com os checks:
      - `build-and-test`
      - `security-scan`
-   - **Não incluir `e2e`** — a suíte completa não roda em PRs para a dev; exigir o check
-     bloquearia todo merge (o GitHub aguardaria um check que nunca será reportado).
+     - `e2e`
    - Marcar *“Require branches to be up to date before merging”*.
    - **Require a pull request before merging** com no mínimo 1 aprovação (recomendado).
 
@@ -127,10 +126,10 @@ Dois rulesets precisam ser criados (não é possível fazê-lo pelos workflows):
 
 Observações:
 
-- O `e2e` só roda em PRs para a main e em dispatch manual; em push ele aparece como
+- O `e2e` roda em PRs para dev e main e em dispatch manual; em push ele aparece como
   *skipped*, o que o GitHub conta como sucesso — por isso pode ser check obrigatório da main.
 - O CodeQL (`codeql.yml`) roda também em PRs para a dev; os checks `Analyze (...)` podem ser
-  adicionados ao ruleset da dev se desejado, mas o essential para a dev é `build-and-test` +
-  `security-scan`.
+  adicionados ao ruleset da dev se desejado, mas o essencial para a dev é `build-and-test`,
+  `security-scan` e `e2e`.
 - Depois de salvar cada ruleset, **valide com um PR de teste**: sem aprovação ou com teste
   vermelho, o botão de merge deve ficar bloqueado.

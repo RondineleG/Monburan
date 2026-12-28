@@ -6,12 +6,11 @@
 @using Monburan.Web.Endpoints
 @using Monburan.Web.Models
 
-@inject IIntegrationTokenService TokenService
+@using Monburan.Web.Services
+@inject IntegrationTokenService TokenService
 @inject IFeatureFlags FeatureFlags
 @inject IConfiguration Configuration
 @inject IdentityUserAccessor UserAccessor
-@inject IdentityRedirectManager RedirectManager
-@inject ILogger<Integracoes> Logger
 
 <PageTitle>Integrações - Monburan</PageTitle>
 
@@ -67,7 +66,10 @@ else
                     <tr>
                         <td data-label="Nome">
                             @token.Name<br />
-                            <small class="text-body-secondary"><code>@token.Prefix…</code></small>
+                            @if (token.Prefix.Length > 0)
+                            {
+                                <small class="text-body-secondary"><code>@token.Prefix…</code></small>
+                            }
                         </td>
                         <td data-label="Escopos">@string.Join(", ", token.ScopeList)</td>
                         <td data-label="Validade">@token.ExpiresAt.ToString("dd/MM/yyyy")</td>
@@ -111,49 +113,57 @@ else
         </p>
     }
 
-    <h3>Novo token</h3>
-    <div class="row">
-        <div class="col-md-6">
-            <EditForm Model="Input" FormName="create-integration-token" OnValidSubmit="OnCreateAsync" method="post">
-                <DataAnnotationsValidator />
-                <ValidationSummary class="text-danger" role="alert" />
-                <div class="mb-3">
-                    <label for="token-name" class="form-label">Nome do token</label>
-                    <InputText id="token-name" @bind-Value="Input.Name" class="form-control" autocomplete="off" aria-required="true" placeholder="Ex.: HiMarshall" />
-                    <ValidationMessage For="() => Input.Name" class="text-danger" />
-                </div>
-                <fieldset class="mb-3">
-                    <legend class="form-label">Escopos</legend>
-                    <div class="form-check">
-                        <InputCheckbox id="scope-readiness" @bind-Value="Input.ScopeReadiness" class="form-check-input" />
-                        <label class="form-check-label" for="scope-readiness">
-                            readiness:read — resumo de prontidão para mudança
-                        </label>
+    @if (!canIssue)
+    {
+        <p role="status">A emissão exige perfil de candidato e integração habilitada. Você ainda pode revogar os tokens existentes.</p>
+    }
+    else
+    {
+        <h3>Novo token</h3>
+        <div class="row">
+            <div class="col-md-6">
+                <EditForm Model="Input" FormName="create-integration-token" OnValidSubmit="OnCreateAsync" method="post">
+                    <DataAnnotationsValidator />
+                    <ValidationSummary class="text-danger" role="alert" />
+                    <div class="mb-3">
+                        <label for="token-name" class="form-label">Nome do token</label>
+                        <InputText id="token-name" @bind-Value="Input.Name" class="form-control" autocomplete="off" aria-required="true" placeholder="Ex.: HiMarshall" />
+                        <ValidationMessage For="() => Input.Name" class="text-danger" />
                     </div>
-                    <div class="form-check">
-                        <InputCheckbox id="scope-jobs" @bind-Value="Input.ScopeJobs" class="form-check-input" />
-                        <label class="form-check-label" for="scope-jobs">
-                            jobs:read — vagas internacionais do seu perfil
-                        </label>
+                    <fieldset class="mb-3">
+                        <legend class="form-label">Escopos</legend>
+                        <div class="form-check">
+                            <InputCheckbox id="scope-readiness" @bind-Value="Input.ScopeReadiness" class="form-check-input" />
+                            <label class="form-check-label" for="scope-readiness">
+                                readiness:read — resumo de prontidão para mudança
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <InputCheckbox id="scope-jobs" @bind-Value="Input.ScopeJobs" class="form-check-input" />
+                            <label class="form-check-label" for="scope-jobs">
+                                jobs:read — vagas internacionais do seu perfil
+                            </label>
+                        </div>
+                        @if (_scopesError)
+                        {
+                            <div class="text-danger" role="alert">Escolha ao menos um escopo.</div>
+                        }
+                    </fieldset>
+                    <input type="hidden" name="Input.RequestId" value="@Input.RequestId" />
+                    <div class="mb-3">
+                        <label for="expires-days" class="form-label">Validade (dias)</label>
+                        <InputNumber id="expires-days" @bind-Value="Input.ExpiresInDays" class="form-control" />
+                        <ValidationMessage For="() => Input.ExpiresInDays" class="text-danger" />
                     </div>
-                    @if (_scopesError)
-                    {
-                        <div class="text-danger" role="alert">Escolha ao menos um escopo.</div>
-                    }
-                </fieldset>
-                <input type="hidden" name="Input.RequestId" value="@Input.RequestId" />
-                <div class="mb-3">
-                    <label for="expires-days" class="form-label">Validade (dias)</label>
-                    <InputNumber id="expires-days" @bind-Value="Input.ExpiresInDays" class="form-control" />
-                    <ValidationMessage For="() => Input.ExpiresInDays" class="text-danger" />
-                </div>
-                <button type="submit" class="w-100 btn btn-lg btn-primary">Emitir token</button>
-            </EditForm>
+                    <button type="submit" class="w-100 btn btn-lg btn-primary">Emitir token</button>
+                </EditForm>
+            </div>
         </div>
-    </div>
+    }
 }
 
 @code {
+    private bool canIssue;
     private string? message;
     private bool _scopesError;
 
@@ -183,17 +193,18 @@ else
     {
         user = await UserAccessor.GetRequiredUserAsync(HttpContext);
 
-        if (!await FeatureFlags.IsEnabledAsync(IntegrationEndpoints.FeatureName, HttpContext.User))
-        {
-            RedirectManager.RedirectTo("/conta");
-            return;
-        }
+        HttpContext.Response.Headers.CacheControl = "no-store";
+        canIssue = HttpContext.User.GetCandidateId() is not null &&
+            await FeatureFlags.IsEnabledAsync(IntegrationEndpoints.Feature, HttpContext.User, HttpContext.RequestAborted);
 
         tokens = await TokenService.ListAsync(user.Id, HttpContext.RequestAborted);
     }
 
     private async Task OnCreateAsync()
     {
+        if (!canIssue || HttpContext.User.GetCandidateId() is not { } candidateId || Input.RequestId == Guid.Empty)
+            return;
+
         var scopes = SelectedScopes();
         _scopesError = scopes.Count == 0;
         if (_scopesError) return;
@@ -201,8 +212,14 @@ else
         // Reenvio do mesmo POST (F5 na página de sucesso) não emite um segundo token:
         // o RequestId vai para o banco junto do token, então o dedup sobrevive a restart
         // e só é consumido quando a emissão realmente acontece.
-        var (token, rawValue) = await TokenService.CreateAsync(
-            user.Id, Input.Name, scopes, Input.ExpiresInDays, Input.RequestId, HttpContext.RequestAborted);
+        var (token, rawValue, error) = await TokenService.CreateAsync(
+            user.Id, candidateId, Input.Name, [.. scopes], Input.ExpiresInDays,
+            user.Id.ToString("D"), HttpContext.RequestAborted, Input.RequestId);
+        if (token is null)
+        {
+            message = error;
+            return;
+        }
 
         if (rawValue is null)
         {
@@ -212,7 +229,6 @@ else
             return;
         }
 
-        Logger.LogInformation("Usuário emitiu token de integração '{TokenName}' ({TokenPrefix}…).", token!.Name, token.Prefix);
 
         newTokenValue = rawValue;
         _input = null;
@@ -235,9 +251,8 @@ else
             return;
         }
 
-        if (await TokenService.RevokeAsync(user.Id, tokenId, HttpContext.RequestAborted))
+        if (await TokenService.RevokeAsync(tokenId, user.Id, HttpContext.RequestAborted))
         {
-            Logger.LogInformation("Usuário revogou token de integração {TokenId}.", tokenId);
             tokens = await TokenService.ListAsync(user.Id, HttpContext.RequestAborted);
             return;
         }
@@ -248,7 +263,7 @@ else
     private sealed class InputModel
     {
         [Required(ErrorMessage = "Dê um nome ao token.")]
-        [StringLength(120, ErrorMessage = "O nome do token deve ter até {1} caracteres.", MinimumLength = 1)]
+        [StringLength(80, ErrorMessage = "O nome do token deve ter até {1} caracteres.", MinimumLength = 1)]
         [Display(Name = "Nome do token")]
         public string Name { get; set; } = "HiMarshall";
 
@@ -258,7 +273,7 @@ else
         /// <summary>Id único do envio: deduplica o reenvio do POST pelo navegador.</summary>
         public Guid RequestId { get; set; } = Guid.NewGuid();
 
-        [Range(1, 365, ErrorMessage = "A validade deve ficar entre {1} e {2} dias.")]
+        [Range(1, 90, ErrorMessage = "A validade deve ficar entre {1} e {2} dias.")]
         [Display(Name = "Validade (dias)")]
         public int ExpiresInDays { get; set; } = 90;
     }

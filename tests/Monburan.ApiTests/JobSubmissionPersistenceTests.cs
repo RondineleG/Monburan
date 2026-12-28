@@ -37,7 +37,7 @@ public sealed class JobSubmissionPersistenceTests(MonburanApiFactory factory) : 
         {
             Id = Id.Create(Guid.NewGuid()), SubmissionId = seeded.Id, Status = decision, ActorId = "moderator", TenantId = "default"
         });
-        (await Repository.UpdateAsync(moderated)).Status.Should().Be(EResultStatus.Success);
+        (await Repository.CommitDecisionAsync(moderated, null)).Status.Should().Be(EResultStatus.Success);
 
         draft.AiDraftJson = "{\"draft\":true}";
         draft.AiDraftProvider = "test";
@@ -66,10 +66,10 @@ public sealed class JobSubmissionPersistenceTests(MonburanApiFactory factory) : 
         draft.AiDraftJson = "{\"new\":true}";
         (await Repository.SaveAiDraftAsync(draft)).Status.Should().Be(EResultStatus.Success);
         decision.Status = ESubmissionStatus.Approved;
-        (await Repository.UpdateAsync(decision)).Status.Should().Be(EResultStatus.Success);
+        (await Repository.CommitDecisionAsync(decision, null)).Status.Should().Be(EResultStatus.Success);
 
         decision.Status = ESubmissionStatus.Rejected;
-        (await Repository.UpdateAsync(decision)).Status.Should().Be(EResultStatus.DomainError);
+        (await Repository.CommitDecisionAsync(decision, null)).Status.Should().Be(EResultStatus.DomainError);
 
         var saved = (await Repository.GetByIdAsync(seeded.Id)).Data!;
         saved.Status.Should().Be(ESubmissionStatus.Approved);

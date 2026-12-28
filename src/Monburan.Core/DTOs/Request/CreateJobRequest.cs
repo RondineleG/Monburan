@@ -39,4 +39,7 @@ public class CreateJobRequest
     public bool? SponsorsVisa { get; set; }
     
     public Guid AdvertiserId { get; set; }
+
+    /// <summary>Quando verdadeiro, grava sem publicar nem consumir vaga ativa do plano.</summary>
+    public bool SaveAsDraft { get; set; }
 }

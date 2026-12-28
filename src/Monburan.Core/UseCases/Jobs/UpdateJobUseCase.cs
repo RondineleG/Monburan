@@ -69,6 +69,9 @@ public class UpdateJobUseCase : IUseCase<UpdateJobRequest, JobResponse>
         existingJob.SponsorsVisa = request.SponsorsVisa;
 
         InternationalJobRules.Normalize(existingJob);
+
+        existingJob.UpdatedBy = existingJob.AdvertiserId?.Value.ToString() ?? string.Empty;
+
         var validationResult = _jobValidator.ValidateUpdate(existingJob);
         if (!validationResult.IsValid)
         {
