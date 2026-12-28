@@ -7,15 +7,17 @@
 
 | Campo | Valor |
 |---|---|
-| Fase atual | MO-BASE · M01 a M07 homologados em laboratório. [#140 integrado](https://github.com/RondineleG/Monburan/pull/140) e [atribuição de homologação](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8145131977). |
-| Último SHA de código | `a34a085fe52525f2a6d080459f5ebcba56e0fb3d` sobre `09256c092547fbfcb0ee73ee852753ffa961cb10` |
-| Branch | `test/mo-base-jornadas` → `dev` |
+| Fase atual | MO-BASE · M01 a M07 homologados em laboratório. [#144 integrado](https://github.com/RondineleG/Monburan/pull/144#issuecomment-8147373720) e [atribuição da correção móvel](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147378345). |
+| Último SHA de código | `83d243911d7173a5fde42df21b2009d511acec99` sobre `414ad3dfd9ec449a58448eefbfe31271af56271f` |
+| Branch | `fix/mo-base-confirmacao-mobile` → `dev` |
 | Provider | Bancada local Windows · 28/12/2026 UTC |
 | Próxima ação | [Aceite e checkpoint](https://github.com/RondineleG/Gambs.Plan/issues/10) vinculam o SHA integrado ao smoke. Consultar a fila antes de atribuir MO-GA, HI-MO ou MO-MIGRAR. |
 | Bloqueios | Os 18 checks remotos dos PRs #141 a #143 pararam por faturamento. Exceção local limitada à homologação. O vínculo consentido depende da [#129](https://github.com/RondineleG/Monburan/issues/129). Produção permanece bloqueada. |
 
 ## MO-BASE · [Matriz, reprodução e reversão](../MO-BASE.md)
 
+- [x] **Smoke de #144** · A dev recebeu os quatro PRs #141 a #144 no SHA `414ad3d`. Passaram 67 testes de API, 38 PostgreSQL, 218 unitários, extração real, matching e ATS. Em 360 dp o filtro remoto passou, mas a notificação de sucesso cobriu o link da candidatura. [Checkpoint](https://github.com/RondineleG/Gambs.Plan/issues/10#issuecomment-8147374430).
+- [x] **Correção de 360 dp** · A confirmação acessível permanece na página. Removido o aviso duplicado e preservado o tratamento de erros. O APK novo passou no mesmo emulador de 720 × 1280 a 320 dpi, inclusive o toque em “Ver minhas candidaturas” e a conferência da vaga inscrita. Builds Release do app e dos testes e APK Debug sem erros ou avisos. Passaram 20 testes de API e 64 unitários de regressão.
 - [x] **G2** · Release com Android sem erros nem avisos. 1.513 unitários, 316 de API, 94 de integração, 102 E2E Chromium, um E2E com modelo real e uma jornada HTTP de candidatura. 24 casos distintos de interface Android aprovados. A primeira rodada completa passou em 22 de 24. A repetição de busca e candidatura no APK corrigido passou em 5 de 5, incluindo os dois cenários interrompidos.
 - [x] **Dependências** · Os commits dos PRs #141 (`8cd96bf`), #142 (`e5c8b42`) e #143 (`32c5155`) entram na mesma árvore de homologação, preservando a autoria. A árvore combinada em `417a410` usa as 14 atualizações do grupo NuGet, Microsoft.Bcl.Cryptography e Microsoft.EntityFrameworkCore.Tools 11.0.1. O pacote de testes tentava instalar arquivos em `.agents` e falhava com MSB4086 em cópia sem metadados Git. A opção `FluentAssertionsSkill=false` evita essa escrita.
 - [x] **G3 e G4** · O EF confirmou ausência de mudanças pendentes. Sem alteração de contrato público. Cliente anterior validado contra a API. Currículo privado, isolamento de empresas e origem preservados. Dez projetos sem vulnerabilidade NuGet conhecida na auditoria transitiva. Actionlint, testes dos scripts e busca de segredos passaram.

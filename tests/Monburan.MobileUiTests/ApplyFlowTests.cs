@@ -30,6 +30,8 @@ public class ApplyFlowTests
         app.TapText("form button[type=submit]", "Confirmar candidatura");
 
         app.WaitForText("[role=status]", "Candidatura enviada!");
+        // A confirmação já está na página. Em telas de 360 dp um aviso sobreposto bloqueava o link.
+        Assert.Empty(app.TextsOf(".toast-card"));
         app.Capture("13-candidatura-enviada");
 
         app.TapText("a.btn", "Ver minhas candidaturas");
