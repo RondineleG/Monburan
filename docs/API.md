@@ -85,7 +85,7 @@ As consultas abaixo usam `Authorization: Bearer <token pessoal>` e a flag
 |----------|--------|
 | `GET /api/v1/integrations/token-info` | Retorna `{ "scopes": [...] }` para uma credencial ativa. |
 | `GET /api/v1/integrations/readiness-summary` | Requer `readiness:read`. Aceita qualquer plano. |
-| `GET /api/v1/integrations/jobs` | Requer `jobs:read`, plano elegível e a flag `vagas-internacionais`. |
+| `GET /api/v1/integrations/jobs` | Requer `jobs:read`. Com `integracao-himarshall-feed-internacional`, também exige plano elegível e `vagas-internacionais` e retorna a página `data` além de `jobs`. |
 
 O corpo ProblemDetails retorna `401 token_invalid` para credencial inválida,
 expirada ou revogada. As restrições retornam `403` com um dos códigos
